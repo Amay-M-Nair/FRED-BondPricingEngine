@@ -40,7 +40,7 @@ def test_home_shows_phases_done():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(APP / "Home.py")).run(timeout=30)
-    assert at.metric[0].value == "4 / 7"
+    assert at.metric[0].value == "5 / 7"
     assert at.metric[1].value == "8 / 8"
 
 
@@ -131,3 +131,33 @@ def test_market_page_before_the_snapshot():
     at.session_state["valuation_date"] = date(2011, 6, 1)
     at.run()
     assert at.warning and "no DGS10 quote" in at.warning[0].value
+
+
+def test_portfolio_page_prices_the_outstanding_treasuries():
+    at = _page("4_Portfolio_and_Performance.py").run()
+    _ok(at)
+    assert int(at.metric[0].value) > 250  # every outstanding note and bond
+    labels = [m.label for m in at.metric]
+    z = at.metric[labels.index("Z-spread (MV-weighted)")].value
+    assert z.endswith("bp")  # over the curve they were priced on
+
+
+def test_portfolio_page_random_book_and_agreement_check():
+    at = _page("4_Portfolio_and_Performance.py").run()
+    at.segmented_control(key="pf_source").set_value("Random book").run()
+    at.select_slider(key="pf_size").set_value(1_000).run()
+    _ok(at)
+    assert at.metric[0].value == "1,000"
+    at.select_slider(key="pf_sample").set_value(25).run()
+    at.button(key="pf_check").click().run()
+    _ok(at)
+    labels = [m.label for m in at.metric]
+    worst = at.metric[labels.index("Largest price difference")].value
+    assert float(worst) < 1e-10
+
+
+def test_portfolio_page_upload_prompt():
+    at = _page("4_Portfolio_and_Performance.py").run()
+    at.segmented_control(key="pf_source").set_value("Upload CSV").run()
+    assert not at.exception
+    assert at.info and "Upload a portfolio CSV" in at.info[0].value

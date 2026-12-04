@@ -25,7 +25,7 @@ PHASES: tuple[Phase, ...] = (
           "Market Data & Curves", "done"),
     Phase(4, "High-throughput batch engine",
           "Vectorised NumPy pricing and risk, checked against the exact engine",
-          "Portfolio & Performance", "planned"),
+          "Portfolio & Performance", "done"),
     Phase(5, "Demand elasticity",
           "Treasury auction demand vs. price, by tenor, with confidence intervals",
           "Demand Elasticity", "planned"),

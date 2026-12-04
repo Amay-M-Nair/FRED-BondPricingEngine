@@ -16,7 +16,7 @@ Built in phases; see [docs/project_plan.md](docs/project_plan.md).
 | 1 | Conventions & cash flows | Done |
 | 2 | Exact pricing & sensitivities | Done |
 | 3 | Market data (FRED) & curves | Done |
-| 4 | High-throughput batch engine | Planned |
+| 4 | High-throughput batch engine | Done |
 | 5 | Demand elasticity | Planned |
 | 6 | CLI, results, polish | Planned |
 
@@ -27,9 +27,9 @@ phase lands; "Status" is updated with it.
 
 | Requirement | Phase | Code | Where to review it in the app | Status |
 |---|---|---|---|---|
-| Deterministic | All | Explicit valuation date ([app/ui.py](app/ui.py)), exact `Fraction` year fractions and a fixed 34-digit `Decimal` context ([bondengine/numeric.py](bondengine/numeric.py)); market data only from dated snapshots whose SHA-256 is checked on every load ([bondengine/snapshots.py](bondengine/snapshots.py), [data/snapshots/manifest.json](data/snapshots/manifest.json)); fixed, start-free curve algorithms | Sidebar valuation date and snapshot (with its hash); byte-identical-output tests for prices, curves and risk | In progress |
-| High-throughput | 4 | `bondengine/batch/vectorised.py` | Portfolio & Performance: batch pricing, benchmarks up to 1M bonds | Planned |
-| Bond pricing | 2, 4 | [pricing/reference.py](bondengine/pricing/reference.py) (exact `Decimal`, reproduces all 500 TreasuryDirect auction prices in the snapshot); [pricing/spreads.py](bondengine/pricing/spreads.py) (curve pricing, Z-, G- and I-spreads; Z-spread checked against QuantLib); batch engine to come | Pricer: price ↔ yield, clean/dirty/accrued, four yield conventions; Market Data & Curves: bond spreads | In progress |
+| Deterministic | All | Explicit valuation date ([app/ui.py](app/ui.py)), exact `Fraction` year fractions and a fixed 34-digit `Decimal` context ([bondengine/numeric.py](bondengine/numeric.py)); market data only from dated snapshots whose SHA-256 is checked on every load ([bondengine/snapshots.py](bondengine/snapshots.py), [data/snapshots/manifest.json](data/snapshots/manifest.json)); fixed, start-free curve algorithms | Sidebar valuation date and snapshot (with its hash); byte-identical-output tests for prices, curves and risk; batch results bit-identical whatever the chunking or order of the book | In progress |
+| High-throughput | 4 | [batch/vectorised.py](bondengine/batch/vectorised.py) (kernels), [batch/build.py](bondengine/batch/build.py) (NumPy cash-flow generation), [batch/portfolio.py](bondengine/batch/portfolio.py) (chunked books, key rates); [benchmarks/run.py](benchmarks/run.py) → [reports/benchmarks.md](reports/benchmarks.md) | Portfolio & Performance: price a book (Treasuries, up to 1M random bonds, or a CSV), portfolio key rates, live check against the exact engine, benchmark charts | Done |
+| Bond pricing | 2, 4 | [pricing/reference.py](bondengine/pricing/reference.py) (exact `Decimal`, reproduces all 500 TreasuryDirect auction prices in the snapshot); [pricing/spreads.py](bondengine/pricing/spreads.py) (curve pricing, Z-, G- and I-spreads; Z-spread checked against QuantLib); [batch/](bondengine/batch/) (agrees with the exact engine to about 1e-13 in price) | Pricer: price ↔ yield, clean/dirty/accrued, four yield conventions; Market Data & Curves: bond spreads; Portfolio & Performance: whole books | Done |
 | Market data | 3 | [curves/fred.py](bondengine/curves/fred.py) (FRED Treasury CMT and SOFR, cached, hashed snapshot), [bootstrap.py](bondengine/curves/bootstrap.py), [interp.py](bondengine/curves/interp.py), [nss.py](bondengine/curves/nss.py) | Market Data & Curves: quotes, par/zero/forward curves, interpolation vs NSS, history; Pricer: FRN index from SOFR | Done |
 | Complex term-sheet conventions | 1 | [instruments/termsheet.py](bondengine/instruments/termsheet.py), [conventions/calendars.py](bondengine/conventions/calendars.py), [conventions/adjust.py](bondengine/conventions/adjust.py) | Term Sheet & Cash Flows: build one with the form, or upload and edit YAML | Done |
 | Day-count fractions | 1 | [conventions/daycount.py](bondengine/conventions/daycount.py) (8 methods, exact fractions, checked against QuantLib) | Term Sheet & Cash Flows: Day-count comparison tab; Home: coverage table | Done |
@@ -114,6 +114,51 @@ The curve layer uses float64, not `Decimal`: its inputs are quoted to 0.01%, twe
 magnitude coarser than float64 precision. Its algorithms take no random starts, so results are
 still identical run to run.
 
+**Phase 4: high-throughput batch engine**
+
+- **Tensors** ([batch/tensor.py](bondengine/batch/tensor.py)): a book is a padded
+  (bonds x flows) array of cash flows, each discounted by (1 + s y)^-1 (1 + y/f)^-e. That one
+  form covers Street, Treasury, True and Compounded yields, and fixed-rate, zero-coupon and
+  amortizing bonds. The simple-interest factor s is the same for every flow of a bond, so a
+  full price-and-risk pass needs one exponential per cash flow.
+- **Two builders**: `from_setups` copies the exact engine's setups, so it covers anything
+  that engine prices, including stubs, 30/360 and ex-coupon periods.
+  [build.py](bondengine/batch/build.py) generates tensors directly with NumPy date arithmetic
+  for fixed-rate bullets on ACT/ACT ICMA, with the end-of-month rule, short first coupons and
+  business-day payment rolls. That is how a million bonds are built in seconds. The tests
+  check the two builders agree.
+- **Kernels** ([batch/vectorised.py](bondengine/batch/vectorised.py)): price, full risk
+  (modified and Macaulay duration, convexity, DV01, elasticity), yield from price, price on a
+  curve, and Z-spread. Yields and Z-spreads use Newton's method on every bond at once, each
+  kept inside its own bracket with bisection as a fallback. Curve discount factors come from a
+  table with one entry per day.
+- **Books** ([batch/portfolio.py](bondengine/batch/portfolio.py)): bonds are processed in
+  chunks sorted by number of flows, which keeps padding low and memory bounded. Each bond is
+  priced from its clean price, its yield, or the curve. The module also gives market-value
+  summaries, portfolio key-rate durations (22 bumped curves shared by the whole book), a CSV
+  reader, and a book of every outstanding Treasury.
+- **Agreement with the exact engine** ([tests/test_batch.py](tests/test_batch.py)), on random
+  books in all four conventions (the plan's targets were 1e-10 and 1e-8):
+  - prices to about 1e-13 per 100
+  - yields to 1e-15
+  - durations, convexity, DV01 and elasticity to 1e-11 relative
+  - curve prices and Z-spreads to 1e-11 and 1e-13
+- **Determinism**: every row is summed left to right in a fixed order, so a bond's numbers are
+  bit-identical whatever chunk size or ordering the book is priced with.
+- **Throughput** ([reports/benchmarks.md](reports/benchmarks.md)), on a laptop i7-12650H with
+  one process and 1,000,000 random bonds:
+
+  | Operation | Bonds per second |
+  |---|---|
+  | Price from yield | 1.1 million |
+  | Price + full risk | 660,000 |
+  | Price on curve | 1.6 million |
+  | Yield from price | 120,000 |
+  | Z-spread | 100,000 |
+  | End to end (build, curve price, yield, risk, Z-spread) | 52,000 |
+
+  The exact `Decimal` engine managed 55 prices and 11 yields a second in the same run.
+
 Tests compare the engine with QuantLib on random inputs (calendars, adjustment, day counts,
 schedules, whole fixed-rate bonds, and prices, durations and convexity), plus hand-worked
 ISDA examples and byte-identical-output checks.
@@ -132,7 +177,7 @@ To rebuild the market data snapshots (needs `FRED_API_KEY` in `.env`):
 
 ```powershell
 .venv\Scripts\python -m bondengine.curves.fred 2012-01-01 2026-12-04
-.venv\Scripts\python -m bondengine.instruments.treasury data\snapshots	reasurydirect_auctions_2026-12-04.json
+.venv\Scripts\python -m bondengine.instruments.treasury data\snapshots\treasurydirect_auctions_2026-12-04.json
 ```
 
 ## Run
@@ -140,5 +185,7 @@ To rebuild the market data snapshots (needs `FRED_API_KEY` in `.env`):
 ```powershell
 .venv\Scripts\python -m pytest
 .venv\Scripts\python -m pytest --hypothesis-profile=thorough   # 5,000 random cases per property
+$env:BONDENGINE_AGREEMENT = "10000"; .venv\Scripts\python -m pytest tests/test_batch.py   # batch vs exact on 10,000 bonds
+.venv\Scripts\python -m benchmarks.run   # writes reports/benchmarks.md (1k, 100k, 1M bonds)
 .venv\Scripts\python -m streamlit run app/Home.py
 ```
