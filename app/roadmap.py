@@ -19,7 +19,7 @@ PHASES: tuple[Phase, ...] = (
           "Term Sheet & Cash Flows", "done"),
     Phase(2, "Exact pricing & sensitivities",
           "Decimal engine: price <-> yield, accrued, duration, convexity, DV01, elasticity",
-          "Pricer", "planned"),
+          "Pricer", "done"),
     Phase(3, "Market data & curves",
           "FRED snapshots, bootstrapped zero curve, NSS fit, spreads, key-rate durations",
           "Market Data & Curves", "planned"),

@@ -92,6 +92,7 @@ class TermSheet:
     face_value: Decimal = Decimal(100)
     redemption: Decimal = Decimal(100)  # % of outstanding principal repaid at maturity
     ex_coupon_days: int = 0  # business days before payment that the bond trades ex-coupon
+    settlement_days: int = 1  # business days from trade date to settlement
     currency: str = "USD"
     description: str = ""
     floating: FloatingSpec | None = None
@@ -159,6 +160,8 @@ def _validate(ts: TermSheet) -> list[str]:
         p.append("redemption must be positive (a percentage of principal, usually 100)")
     if ts.ex_coupon_days < 0:
         p.append("ex_coupon_days cannot be negative")
+    if ts.settlement_days < 0:
+        p.append("settlement_days cannot be negative")
     if not Decimal(0) <= ts.coupon_rate < Decimal(1):
         p.append(f"coupon_rate {ts.coupon_rate} must be between 0 and 1 (e.g. 0.0425 or '4.25%')")
 
@@ -308,6 +311,7 @@ def termsheet_from_dict(data: dict[str, Any]) -> TermSheet:
     convert("face_value", _decimal, "face_value")
     convert("redemption", _decimal, "redemption")
     convert("ex_coupon_days", _int, "ex_coupon_days")
+    convert("settlement_days", _int, "settlement_days")
     for text_field in ("currency", "description"):
         if raw.get(text_field) is not None:
             kwargs[text_field] = str(raw[text_field]).strip()

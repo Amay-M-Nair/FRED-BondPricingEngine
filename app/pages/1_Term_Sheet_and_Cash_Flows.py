@@ -12,17 +12,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from bondengine.cashflows import accrual_fraction, build_cashflows
-from bondengine.conventions import (
-    CALENDARS,
-    BusinessDayConvention,
-    DayCount,
-    Frequency,
-    day_count_days,
-    get_calendar,
-)
-from bondengine.instruments import InstrumentType, TermSheetError, parse_termsheet
-from bondengine.instruments import termsheet_from_dict
-from bondengine.schedule import StubType
+from bondengine.conventions import DayCount, Frequency, day_count_days, get_calendar
+from bondengine.instruments import InstrumentType
+from picker import choose_bond
 from ui import setup_page, sidebar
 
 setup_page("Term Sheet & Cash Flows", icon=":material/receipt_long:")
@@ -30,104 +22,15 @@ valuation_date = sidebar()
 
 st.title("Term Sheet & Cash Flows")
 st.caption(
-    "Build a term sheet with the form, or upload and edit a YAML one. The engine "
+    "Pick a US Treasury, build a bond with the form, or upload a YAML term sheet. The engine "
     "generates the coupon schedule, applies the calendar and business-day rules, and computes "
     "each period's day-count fraction and cash flow exactly."
 )
 
 
-# ---------------------------------------------------------------------------------------------
-# Choose the term sheet
-
-
-source = st.segmented_control("Source", ["Form", "Upload YAML"], default="Form",
-                              key="ts_source") or "Form"
-yaml_text: str | None = None
-form_data: dict | None = None
-
-if source == "Upload YAML":
-    uploaded = st.file_uploader("Term sheet (.yaml)", type=["yaml", "yml"])
-    if uploaded is None:
-        st.info("Upload a YAML term sheet. To see the format, build one with the form and "
-                "download it.")
-        st.stop()
-    yaml_text = uploaded.getvalue().decode("utf-8")
-else:
-    with st.form("termsheet_form"):
-        c1, c2, c3 = st.columns(3)
-        kind = c1.selectbox("Type", list(InstrumentType), format_func=lambda t: t.label)
-        ident = c2.text_input("Identifier", "MY-BOND")
-        currency = c3.text_input("Currency", "USD")
-        c1, c2, c3 = st.columns(3)
-        dated = c1.date_input("Dated date", date(2025, 3, 10), min_value=date(1950, 1, 1),
-                              max_value=date(2150, 12, 31))
-        maturity = c2.date_input("Maturity date", date(2032, 6, 15), min_value=date(1950, 1, 1),
-                                 max_value=date(2150, 12, 31))
-        face = c3.number_input("Face value", min_value=1.0, value=100.0, step=100.0)
-        c1, c2, c3 = st.columns(3)
-        coupon_pct = c1.number_input("Coupon (% a year)", min_value=0.0, max_value=99.0,
-                                     value=5.0, step=0.125, format="%.4f")
-        coupon_freqs = [f for f in Frequency if f is not Frequency.ONCE]
-        frequency = c2.selectbox("Frequency", coupon_freqs, index=1, format_func=lambda f: f.label)
-        day_count = c3.selectbox("Day count", list(DayCount), format_func=lambda d: d.value)
-        c1, c2, c3 = st.columns(3)
-        calendar = c1.selectbox("Calendar", list(CALENDARS))
-        accrual_adj = c2.selectbox("Accrual date adjustment", list(BusinessDayConvention),
-                                   index=3, format_func=lambda c: c.value)
-        payment_adj = c3.selectbox("Payment date adjustment", list(BusinessDayConvention),
-                                   format_func=lambda c: c.value)
-        c1, c2, c3 = st.columns(3)
-        stub = c1.selectbox("Stub", list(StubType), format_func=lambda s: s.value.capitalize())
-        eom = c2.toggle("End-of-month rule", value=False,
-                        help="If the anchor date is a month-end, every coupon date is a month-end.")
-        ex_days = c3.number_input("Ex-coupon business days", min_value=0, max_value=30, value=0)
-        c1, c2, c3 = st.columns(3)
-        use_first = c1.toggle("Explicit first coupon date")
-        first = c1.date_input("First coupon date", date(2025, 12, 15), disabled=not use_first)
-        use_pen = c2.toggle("Explicit penultimate coupon date")
-        pen = c2.date_input("Penultimate coupon date", date(2031, 12, 15), disabled=not use_pen)
-        spread = c3.number_input("FRN spread over SOFR (bp)", value=45.0, step=5.0,
-                                 help="Used only for floating-rate notes.")
-        st.form_submit_button("Build term sheet", type="primary")
-    form_data = {
-        "id": ident, "type": kind.value, "currency": currency, "dated_date": dated,
-        "maturity_date": maturity, "face_value": str(face), "day_count": day_count.value,
-        "calendar": calendar, "accrual_adjustment": accrual_adj.value,
-        "payment_adjustment": payment_adj.value, "end_of_month": eom, "stub": stub.value,
-        "ex_coupon_days": int(ex_days),
-    }
-    if kind is InstrumentType.ZERO:
-        form_data["frequency"] = "once"
-    else:
-        form_data["frequency"] = frequency.name.lower()
-        if use_first:
-            form_data["first_coupon_date"] = first
-        if use_pen:
-            form_data["penultimate_coupon_date"] = pen
-    if kind in (InstrumentType.FIXED, InstrumentType.AMORTIZING):
-        form_data["coupon_rate"] = f"{coupon_pct}%"
-    if kind is InstrumentType.FRN:
-        form_data["floating"] = {"index": "SOFR", "spread_bp": spread}
-    if kind is InstrumentType.AMORTIZING:
-        st.info("Amortizing bonds need a repayment list (`amortization: [{date, amount}, ...]`); "
-                "upload a YAML term sheet instead.")
-        st.stop()
-
-if yaml_text is not None:
-    with st.expander("Term sheet YAML (editable)", expanded=True):
-        yaml_text = st.text_area("YAML", yaml_text, height=360, label_visibility="collapsed",
-                                 key=f"yaml_{uploaded.name}")
-
-try:
-    ts = parse_termsheet(yaml_text) if yaml_text is not None else termsheet_from_dict(form_data)
-    table = build_cashflows(ts)
-except TermSheetError as err:
-    st.error("The term sheet has problems:\n\n" + "\n".join(f"- {p}" for p in err.problems))
-    st.stop()
-except ValueError as err:
-    st.error(str(err))
-    st.stop()
-
+choice = choose_bond(valuation_date)
+ts = choice.termsheet
+table = build_cashflows(ts)
 schedule = table.schedule
 cal = get_calendar(ts.calendar)
 
