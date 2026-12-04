@@ -10,6 +10,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from bondengine.curves.fred import MarketDataError
 from bondengine.instruments import InstrumentType
 from bondengine.numeric import CONTEXT
 from bondengine.pricing.reference import (
@@ -22,7 +23,7 @@ from bondengine.pricing.reference import (
 )
 from bondengine.risk.sensitivity import sensitivities
 from picker import choose_bond
-from ui import setup_page, sidebar
+from ui import market, setup_page, sidebar
 
 setup_page("Pricer", icon=":material/calculate:")
 valuation_date = sidebar()
@@ -65,9 +66,18 @@ mode = c3.segmented_control("Solve for", ["Price", "Yield"], default="Price",
 
 index_rate = None
 if floating:
+    try:
+        sofr_day, sofr = market().sofr(valuation_date)
+        sofr_default, sofr_note = float(sofr * 100), (
+            f"Default: the SOFR fixing of {sofr_day:%d %b %Y} from FRED "
+            f"({market().name}).")
+    except MarketDataError:
+        sofr_day, sofr_default, sofr_note = None, None, "SOFR is published from 3 April 2018."
     index_pct = st.number_input(
-        "Assumed SOFR (% a year)", value=None, step=0.01, format="%.4f", key="px_index",
-        help="Projected flat for every future period. Market data (FRED) arrives in Phase 3.")
+        "Assumed SOFR (% a year)", value=sofr_default, step=0.01, format="%.4f",
+        key=f"px_index_{sofr_day}",
+        help="Projected flat for every future period. " + sofr_note)
+    st.caption(sofr_note)
     if index_pct is None:
         st.info("Enter the SOFR level to project the floating coupons with.")
         st.stop()

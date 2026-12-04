@@ -1,0 +1,2 @@
+# Snapshots are hashed byte for byte: never convert their line endings.
+data/snapshots/** -text

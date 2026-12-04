@@ -22,7 +22,7 @@ PHASES: tuple[Phase, ...] = (
           "Pricer", "done"),
     Phase(3, "Market data & curves",
           "FRED snapshots, bootstrapped zero curve, NSS fit, spreads, key-rate durations",
-          "Market Data & Curves", "planned"),
+          "Market Data & Curves", "done"),
     Phase(4, "High-throughput batch engine",
           "Vectorised NumPy pricing and risk, checked against the exact engine",
           "Portfolio & Performance", "planned"),

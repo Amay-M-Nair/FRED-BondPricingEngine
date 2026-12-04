@@ -1,0 +1,19 @@
+{
+ "note": "SHA-256 of every data snapshot; loaders refuse a file that does not match.",
+ "files": {
+  "fred_h15_2026-12-04.csv": {
+   "sha256": "d21ca99cc9dbbc5477eabb7d0687d683c6c9a3c9af4bca910f8a9d4f2b16312a",
+   "bytes": 257596,
+   "source": "https://api.stlouisfed.org/fred/series/observations (DGS1MO, DGS3MO, DGS6MO, DGS1, DGS2, DGS3, DGS5, DGS7, DGS10, DGS20, DGS30, SOFR)",
+   "fetched": "2026-12-04",
+   "description": "FRED daily Treasury CMT par yields and SOFR, 2012-01-01 to 2026-12-04, in percent"
+  },
+  "treasurydirect_auctions_2026-12-04.json": {
+   "sha256": "ad9f49812ce1b312ab856feca6a1fe3f9124f997c5543db0416d54a85d9086f0",
+   "bytes": 329860,
+   "source": "https://www.treasurydirect.gov/TA_WS/securities/auctioned",
+   "fetched": "2026-12-04",
+   "description": "TreasuryDirect fixed-coupon note and bond auctions, 2012 to 2026 (500 records)"
+  }
+ }
+}

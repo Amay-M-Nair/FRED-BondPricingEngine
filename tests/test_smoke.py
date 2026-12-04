@@ -40,7 +40,7 @@ def test_home_shows_phases_done():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(APP / "Home.py")).run(timeout=30)
-    assert at.metric[0].value == "3 / 7"
+    assert at.metric[0].value == "4 / 7"
     assert at.metric[1].value == "8 / 8"
 
 
@@ -84,11 +84,50 @@ def test_pricer_conventions(convention):
     _ok(at)
 
 
-def test_pricer_frn_needs_an_index_level():
-    at = _page("2_Pricer.py").run()
+def _frn(at):
     at.segmented_control(key="pick_source").set_value("Form").run()
     at.selectbox(key="f_kind").set_value(InstrumentType.FRN)
     at.button[0].click().run()
-    assert at.info and "SOFR" in at.info[0].value
-    at.number_input(key="px_index").set_value(4.3).run()
+
+
+def test_pricer_frn_takes_sofr_from_fred():
+    at = _page("2_Pricer.py").run()
+    _frn(at)
     _ok(at)
+    assert at.number_input(key="px_index_2026-12-03").value == 3.93
+    assert at.metric[3].label == "Discount margin"
+
+
+def test_pricer_frn_before_sofr_needs_an_index_level():
+    at = _page("2_Pricer.py")
+    at.session_state["valuation_date"] = date(2017, 6, 1)
+    at.run()
+    _frn(at)
+    assert not at.exception
+    assert at.info and "SOFR" in at.info[0].value  # no fixing to default to: asks for a level
+
+
+def test_market_page_curves_and_bond_tab():
+    at = _page("3_Market_Data_and_Curves.py").run()
+    _ok(at)
+    assert at.title[0].value == "Market Data & Curves"
+    assert at.metric[1].value == "5.07%"  # 10Y on 2 December 2026, the latest before 4 December
+    assert "2 Dec 2026" in at.info[0].value
+    labels = [m.label for m in at.metric]
+    assert "Z-spread" in labels and "Effective duration" in labels
+    z = at.metric[labels.index("Z-spread")].value
+    assert z in ("0.00 bp", "-0.00 bp")  # the default market price is the curve price
+
+
+@pytest.mark.parametrize("method", ["Linear zero", "Log-linear discount"])
+def test_market_page_interpolation_choices(method):
+    at = _page("3_Market_Data_and_Curves.py").run()
+    at.segmented_control(key="mc_method").set_value(method).run()
+    _ok(at)
+
+
+def test_market_page_before_the_snapshot():
+    at = _page("3_Market_Data_and_Curves.py")
+    at.session_state["valuation_date"] = date(2011, 6, 1)
+    at.run()
+    assert at.warning and "no DGS10 quote" in at.warning[0].value

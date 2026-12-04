@@ -5,7 +5,8 @@ TreasuryDirect publishes every auction: CUSIP, coupon, dated/issue/maturity date
 are official price-yield pairs, computed with the formulas in 31 CFR Part 356, Appendix B, so
 they are used to validate the pricer.
 
-Tests never touch the network: they read a dated snapshot written by `save_snapshot`.
+Tests never touch the network: they read a dated snapshot written by `save_snapshot`, whose
+SHA-256 is recorded in the snapshot manifest and checked on every load.
 """
 
 import json
@@ -16,6 +17,7 @@ from pathlib import Path
 
 from ..conventions import BusinessDayConvention, DayCount, Frequency
 from ..numeric import CONTEXT
+from ..snapshots import register, verify
 from .termsheet import InstrumentType, TermSheet
 
 API = "https://www.treasurydirect.gov/TA_WS/securities/auctioned"
@@ -119,11 +121,15 @@ def save_snapshot(path: str | Path, records: list[dict], fetched: date) -> int:
             keep[(r["cusip"], r["issueDate"])] = {k: r.get(k, "") for k in FIELDS}
     rows = sorted(keep.values(), key=lambda r: (r["issueDate"], r["cusip"]))
     data = {"source": API, "fetched": fetched.isoformat(), "count": len(rows), "records": rows}
-    Path(path).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    Path(path).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8", newline="\n")
+    register(path, API, fetched,
+             f"TreasuryDirect fixed-coupon note and bond auctions ({len(rows)} records)")
     return len(rows)
 
 
 def load_snapshot(path: str | Path) -> list[dict]:
+    """The records of a snapshot, after checking its hash against the manifest."""
+    verify(path)
     return json.loads(Path(path).read_text(encoding="utf-8"))["records"]
 
 
