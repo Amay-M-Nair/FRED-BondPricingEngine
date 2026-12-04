@@ -16,7 +16,7 @@ PHASES: tuple[Phase, ...] = (
     Phase(0, "Setup", "Repo, environment, test harness, app shell", "Home", "done"),
     Phase(1, "Conventions & cash flows",
           "Calendars, business-day rules, day counts, schedules with stubs, term sheets",
-          "Term Sheet & Cash Flows", "planned"),
+          "Term Sheet & Cash Flows", "done"),
     Phase(2, "Exact pricing & sensitivities",
           "Decimal engine: price <-> yield, accrued, duration, convexity, DV01, elasticity",
           "Pricer", "planned"),
@@ -32,21 +32,21 @@ PHASES: tuple[Phase, ...] = (
     Phase(6, "Polish", "CLI, README results, layout pass", "All pages", "planned"),
 )
 
-# Conventions the engine will support; flipped to True as each one is implemented and tested.
+# Conventions the engine supports; True once implemented and tested against QuantLib.
 DAY_COUNTS: dict[str, bool] = {
-    "30/360 Bond Basis": False,
-    "30E/360": False,
-    "30E/360 ISDA": False,
-    "ACT/360": False,
-    "ACT/365F": False,
-    "ACT/365L": False,
-    "ACT/ACT ICMA": False,
-    "ACT/ACT ISDA": False,
+    "30/360 Bond Basis": True,
+    "30E/360": True,
+    "30E/360 ISDA": True,
+    "ACT/360": True,
+    "ACT/365F": True,
+    "ACT/365L": True,
+    "ACT/ACT ICMA": True,
+    "ACT/ACT ISDA": True,
 }
 
 BUSINESS_DAY_RULES: dict[str, bool] = {
-    "Following": False,
-    "Modified Following": False,
-    "Preceding": False,
-    "Unadjusted": False,
+    "Following": True,
+    "Modified Following": True,
+    "Preceding": True,
+    "Unadjusted": True,
 }
