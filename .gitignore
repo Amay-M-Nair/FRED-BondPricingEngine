@@ -1,0 +1,27 @@
+# Claude
+.claude/
+
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.hypothesis/
+.benchmarks/
+
+# Data: raw downloads stay local; small committed fixtures live in data/snapshots/
+data/raw/
+data/cache/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
