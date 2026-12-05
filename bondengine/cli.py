@@ -340,16 +340,25 @@ def cmd_spread(args) -> str:
 def cmd_portfolio(args) -> str:
     import numpy as np
 
-    from .batch.portfolio import analyse_book, book_key_rates, read_portfolio_csv
+    from .batch.build import FixedRateBook
+    from .batch.portfolio import analyse_book, book_key_rates, decode_text, parse_portfolio_csv
     from .conventions import get_calendar
     from .curves.bootstrap import bootstrap
 
     try:
-        book, clean, yields = read_portfolio_csv(Path(args.file).read_text(encoding="utf-8"))
+        data = Path(args.file).read_bytes()
+    except FileNotFoundError:
+        raise
     except OSError as err:
         raise CliError(f"cannot read {args.file}: {err.strerror}") from None
     quotes = _market(args.snapshot).curve(args.date)
-    settle = get_calendar(book.calendar).advance(args.date, 1)
+    settle = get_calendar(FixedRateBook.calendar).advance(args.date, 1)
+    parsed = parse_portfolio_csv(decode_text(data), settle)
+    for message in parsed.skipped:
+        print(f"bondengine portfolio: warning: skipped {message}", file=sys.stderr)
+    if len(parsed.book) == 0:
+        raise CliError(f"{args.file}: no bond left to price")
+    book, clean, yields = parsed.book, parsed.clean, parsed.yields
     curve = bootstrap(quotes, args.method).curve
     result = analyse_book(book, settle, clean=clean, yields=yields, curve=curve)
     summary = result.summary()

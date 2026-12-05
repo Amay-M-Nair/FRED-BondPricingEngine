@@ -1,6 +1,7 @@
 """Demand Elasticity: how much demand at US Treasury auctions responds to price."""
 
 import sys
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -14,29 +15,45 @@ from bondengine.demand.data import TENORS, load_auctions, snapshot_paths
 from bondengine.demand.model import ALL, Results, build_dataset, estimate_all
 from ui import load_market, market, series_colors, setup_page, sidebar
 
+MIN_AUCTIONS = 60  # fewer cannot support the regressions (tenor and year effects)
+
 setup_page("Demand Elasticity", icon=":material/trending_down:")
-sidebar()
+valuation_date = sidebar()
 snap = market()
 colors = series_colors()
 
 st.title("Demand Elasticity")
 st.caption(
     "How strongly demand at US Treasury auctions responds to price, from every fixed-coupon "
-    "note and bond auction since 2012 (fiscaldata.treasury.gov), priced exactly by the engine "
-    "and joined to the FRED Treasury curve."
+    "note and bond auction from 2012 to the valuation date (fiscaldata.treasury.gov), priced "
+    "exactly by the engine and joined to the FRED Treasury curve."
 )
 
 
 @st.cache_resource(show_spinner=False)
-def analysis(auction_file: str, market_name: str) -> tuple[pd.DataFrame, Results]:
+def dataset(auction_file: str, market_name: str) -> pd.DataFrame:
     path = next(p for p in snapshot_paths() if p.name == auction_file)
-    df = build_dataset(load_auctions(path), load_market(market_name))
-    return df, estimate_all(df)
+    return build_dataset(load_auctions(path), load_market(market_name))
+
+
+@st.cache_resource(show_spinner=False, max_entries=8)
+def analysis(auction_file: str, market_name: str, cutoff: date
+             ) -> tuple[pd.DataFrame, Results | None]:
+    """The auctions held by `cutoff` and the estimates from them (None if too few)."""
+    df = dataset(auction_file, market_name)
+    df = df[df["auction_date"] <= cutoff]
+    return df, (estimate_all(df) if len(df) >= MIN_AUCTIONS else None)
 
 
 auction_file = snapshot_paths()[-1].name
 with st.spinner("Pricing 1,100+ auctions at their high, median and market yields…"):
-    df, results = analysis(auction_file, snap.name)
+    df, results = analysis(auction_file, snap.name, valuation_date)
+if results is None:
+    st.warning(f"Only {len(df)} auctions were held by {valuation_date:%d %b %Y}; the estimates "
+               f"need at least {MIN_AUCTIONS}. Pick a valuation date from 2013 on.")
+    st.stop()
+if df["auction_date"].max() < valuation_date.replace(year=valuation_date.year - 1):
+    st.info(f"The auction snapshot ends {df['auction_date'].max():%d %b %Y}.")
 
 pooled = results.schedules[0]
 m = st.columns(3)
@@ -86,12 +103,21 @@ with tab_tenor:
         [s.elasticity.value for s in schedules], [s.elasticity.low for s in schedules],
         [s.elasticity.high for s in schedules],
         "Price elasticity of demand (magnitude)", "|d ln Q / d ln P|", ",.0f"), width="stretch")
-    st.caption("Geometric means with 95% confidence intervals. In yield terms demand is most "
-               "sensitive at the short end (about 20% more per basis point for 2- and 3-year "
-               "notes) and least at the long end (about 12%). In price terms the elasticity "
-               "falls steeply with maturity: a basis point moves a 2-year note's price "
-               "about an eighth as much as a 30-year bond's, so the same demand response is a "
-               "much larger elasticity per unit of price.")
+    if schedules:
+        most = max(schedules, key=lambda s: s.semi_elasticity.value)
+        least = min(schedules, key=lambda s: s.semi_elasticity.value)
+        st.caption(
+            f"Geometric means with 95% confidence intervals, over tenors with at least 40 "
+            f"auctions by the valuation date. In yield terms demand is most sensitive for "
+            f"{most.sample.lower()} securities ({most.semi_elasticity.value:.0f}% more per basis "
+            f"point) and least for {least.sample.lower()} ones "
+            f"({least.semi_elasticity.value:.0f}%). In price terms the elasticity falls steeply "
+            "with maturity: a basis point moves a short note's price far less than a long "
+            "bond's, so the same demand response is a much larger elasticity per unit of "
+            "price.")
+    else:
+        st.caption("No tenor has 40 auctions by the valuation date yet: see the pooled "
+                   "estimate in the table.")
     st.dataframe(pd.DataFrame({
         "Sample": [s.sample for s in results.schedules],
         "Auctions": [s.n for s in results.schedules],
@@ -212,11 +238,18 @@ with tab_market:
         "Auction − market SD (bp)": st.column_config.NumberColumn(format="%.1f"),
         "Daily volatility (bp)": st.column_config.NumberColumn(format="%.1f")})
     pooled_market = results.market[0]
+    clear = [e for e in results.market if not e.price_slope[2] <= 0 <= e.price_slope[3]]
+    if not clear:
+        verdict = "The slope is not distinguishable from zero in any sample."
+    else:
+        signs = ", ".join(f"{e.sample.lower()}: {'expected' if e.price_slope[0] < 0 else 'wrong'}"
+                          " sign" for e in clear)
+        verdict = (f"The slope is distinguishable from zero in {len(clear)} of "
+                   f"{len(results.market)} samples ({signs}).")
     st.markdown(
         f"""
 - **Supply shift**: larger auctions should clear at lower prices relative to the market,
-  tracing out the demand curve (Treasury sets sizes in advance). The slope is not
-  distinguishable from zero for most tenors, and where it is (10-year) it has the wrong sign.
+  tracing out the demand curve (Treasury sets sizes in advance). {verdict}
 - **Naive**: regressing demand on relative price gives a *positive* slope (pooled
   {pooled_market.naive_slope[0]:+.1f}): when demand is strong, bids and price rise together.
   That is simultaneity, not an upward-sloping demand curve.

@@ -8,6 +8,13 @@
    "fetched": "2026-12-05",
    "description": "fiscaldata.treasury.gov fixed-coupon note and bond auctions with demand, 2012-01-01 to 2026-12-04 (1144 records)"
   },
+  "fiscaldata_securities_2011-12-31.json": {
+   "sha256": "62c9829b710b18f9a6f1b5b8e291acf074cba86091777f03463dd708c896f4de",
+   "bytes": 262711,
+   "source": "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/od/auctions_query",
+   "fetched": "2026-12-06",
+   "description": "fiscaldata.treasury.gov fixed-coupon note and bond auctions, 1979-01-01 to 2011-12-31, of securities outstanding after 2011-12-31 (351 records)"
+  },
   "fred_h15_2026-12-04.csv": {
    "sha256": "d21ca99cc9dbbc5477eabb7d0687d683c6c9a3c9af4bca910f8a9d4f2b16312a",
    "bytes": 257596,

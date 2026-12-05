@@ -1,6 +1,17 @@
 [theme]
-primaryColor = "#2563EB"
 font = "sans serif"
+
+# Separate light and dark variants, so the app follows the system setting (or the choice in
+# the app's Settings menu) instead of always being light.
+[theme.light]
+primaryColor = "#2563EB"
+
+[theme.dark]
+primaryColor = "#3B82F6"
+
+[client]
+# Viewer mode: hides developer options such as the Deploy button.
+toolbarMode = "viewer"
 
 [server]
 headless = true

@@ -357,12 +357,23 @@ def termsheet_from_dict(data: dict[str, Any]) -> TermSheet:
     return TermSheet(**kwargs)
 
 
+def _yaml_problem(e: yaml.YAMLError) -> str:
+    """The parser's complaint and where it is, without its internals."""
+    mark = getattr(e, "problem_mark", None)
+    problem = getattr(e, "problem", None)
+    if mark is None or problem is None:
+        return str(e).replace(' in "<unicode string>",', "")
+    where = f"line {mark.line + 1}, column {mark.column + 1}"
+    context = getattr(e, "context", None)
+    return f"{problem} at {where}" + (f" ({context})" if context else "")
+
+
 def parse_termsheet(text: str) -> TermSheet:
     """Parse a term sheet from YAML text."""
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError as e:
-        raise TermSheetError([f"not valid YAML: {e}"]) from None
+        raise TermSheetError([f"not valid YAML: {_yaml_problem(e)}"]) from None
     return termsheet_from_dict(data)
 
 

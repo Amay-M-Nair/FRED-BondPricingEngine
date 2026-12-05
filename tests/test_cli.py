@@ -129,6 +129,18 @@ def test_portfolio_summary_and_results_file(capsys, tmp_path):
     assert len(lines) == 9 and lines[0].startswith("ids,face,flows,source")
 
 
+def test_portfolio_skips_bad_rows_with_a_warning(capsys, tmp_path):
+    book = tmp_path / "book.csv"
+    book.write_bytes("﻿id,coupon_pct,maturity,clean_price\nA,4,2030-01-15,99\n"
+                     "B,4,2020-01-15,99\nC,4,2031-01-15,0\n".encode("utf-8"))
+    code, out, err = run(capsys, "portfolio", str(book), "--date", DATE)
+    assert code == 0 and "Bonds" in out
+    assert "skipped line 3 (B): matured" in err and "skipped line 4 (C)" in err
+    book.write_text("id,coupon_pct,maturity\nB,4,2020-01-15\n", encoding="utf-8")
+    code, out, err = run(capsys, "portfolio", str(book), "--date", DATE)
+    assert code == 2 and "no bond left to price" in err
+
+
 def test_demand_table(capsys):
     code, out, _ = run(capsys, "demand", "--format", "json")
     data = json.loads(out)
@@ -140,7 +152,7 @@ def test_demand_table(capsys):
 def test_snapshots_are_listed_and_verified(capsys):
     code, out, _ = run(capsys, "snapshots")
     assert code == 0
-    assert out.count(" ok") == 3
+    assert out.count(" ok") == 4
 
 
 # --------------------------------------------------------------------------------------------

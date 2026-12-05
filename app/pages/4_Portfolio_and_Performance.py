@@ -3,6 +3,7 @@
 import json
 import sys
 import time
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -20,14 +21,15 @@ from bondengine.batch.portfolio import (
     BookResult,
     analyse_book,
     book_key_rates,
-    read_portfolio_csv,
+    decode_text,
+    parse_portfolio_csv,
     treasury_book,
 )
 from bondengine.conventions import get_calendar
 from bondengine.curves.bootstrap import bootstrap
 from bondengine.curves.fred import MarketDataError
 from bondengine.curves.interp import Interpolation
-from bondengine.instruments.treasury import load_snapshot
+from bondengine.instruments.universe import load_universe
 from bondengine.pricing.reference import PricingError, price_from_yield
 from bondengine.risk.sensitivity import sensitivities
 from picker import SNAPSHOTS
@@ -38,6 +40,8 @@ SOURCES = ["Treasuries outstanding", "Random book", "Upload CSV"]
 SIZES = [1_000, 10_000, 100_000, 1_000_000]
 TABLE_ROWS = 1_000
 KEY_RATES_AUTO = 100_000  # larger books compute key rates on request
+DOWNLOAD_MAX = 100_000  # results CSV offered up to this many bonds
+THROUGHPUT_MIN = 10_000  # below this, fixed overheads dominate the time per bond
 
 setup_page("Portfolio & Performance", icon=":material/speed:")
 valuation_date = sidebar()
@@ -65,36 +69,56 @@ method = Interpolation(c2.selectbox("Curve interpolation", list(Interpolation),
                                     format_func=lambda m: m.value, key="pf_method"))
 
 
-@st.cache_resource(show_spinner=False, max_entries=6)
-def run(kind: str, param, name: str, day: date, settlement: date, method_value: str
-        ) -> tuple[FixedRateBook, BookResult, float]:
-    """Build the book, then analyse it; returns the analysis time separately."""
+@dataclass(frozen=True)
+class Run:
+    book: FixedRateBook
+    result: BookResult | None  # None if no bond could be priced
+    seconds: float  # the analysis alone (curve price, yield, risk, Z-spread)
+    skipped: tuple[str, ...]  # rows of an uploaded file that were left out, with reasons
+
+
+# A million-bond book and its results take about 250 MB: keep only the two latest runs.
+@st.cache_resource(show_spinner=False, max_entries=2)
+def run(kind: str, param, name: str, day: date, valuation: date, settlement: date,
+        method_value: str) -> Run:
+    """Build the book, then analyse it."""
+    skipped: tuple[str, ...] = ()
+    clean = yields = None
     if kind == "treasury":
-        path = sorted(SNAPSHOTS.glob("treasurydirect_auctions_*.json"))[-1]
-        book = treasury_book(load_snapshot(path), settlement)
-        clean = yields = None
+        book = treasury_book(load_universe(SNAPSHOTS), settlement, known_on=valuation)
     elif kind == "random":
         book = random_book(param[0], settlement, seed=param[1])
-        clean = yields = None
     else:
-        book, clean, yields = read_portfolio_csv(param)
+        parsed = parse_portfolio_csv(param, settlement)
+        book, clean, yields, skipped = parsed.book, parsed.clean, parsed.yields, parsed.skipped
+    if len(book) == 0:
+        return Run(book, None, 0.0, skipped)
     curve = bootstrap(load_market(name).curve(day), Interpolation(method_value)).curve
     start = time.perf_counter()
     result = analyse_book(book, settlement, clean=clean, yields=yields, curve=curve)
-    return book, result, time.perf_counter() - start
+    return Run(book, result, time.perf_counter() - start, skipped)
 
 
-@st.cache_resource(show_spinner=False, max_entries=4)
-def key_rates(kind: str, param, name: str, day: date, settlement: date, method_value: str):
-    book, result, _ = run(kind, param, name, day, settlement, method_value)
-    return book_key_rates(book, settlement, load_market(name).curve(day),
-                          Interpolation(method_value), result.z_spread)
+@st.cache_resource(show_spinner=False, max_entries=2)
+def key_rates(kind: str, param, name: str, day: date, valuation: date, settlement: date,
+              method_value: str):
+    r = run(kind, param, name, day, valuation, settlement, method_value)
+    return book_key_rates(r.book, settlement, load_market(name).curve(day),
+                          Interpolation(method_value), r.result.z_spread)
+
+
+def results_csv(r: Run) -> str:
+    frame = r.result.frame()
+    frame.insert(1, "maturity", r.book.maturity)
+    frame.insert(2, "coupon_pct", r.book.coupon * 100)
+    return frame.to_csv(index=False)
 
 
 if source == SOURCES[0]:
     kind, param = "treasury", None
-    st.caption("Every fixed-coupon Treasury note and bond in the TreasuryDirect snapshot that is "
-               "outstanding on the settlement date, $1 million face each, priced on the curve.")
+    st.caption("Every fixed-coupon Treasury note and bond outstanding on the settlement date "
+               "(auction records from 1979 on, using only auctions held by the valuation "
+               "date), $1 million face each, priced on the curve.")
 elif source == SOURCES[1]:
     r1, r2 = st.columns([3, 1])
     size = r1.select_slider("Bonds", SIZES, value=100_000, format_func=lambda n: f"{n:,}",
@@ -110,18 +134,28 @@ else:
     tmpl.download_button("Template CSV", TEMPLATE, file_name="portfolio_template.csv",
                          mime="text/csv")
     st.caption("Columns: id, coupon_pct, maturity (required); dated_date, frequency, "
-               "end_of_month, face, clean_price, yield_pct (optional). Each bond is priced from "
-               "its clean price, else its yield, else the curve.")
+               "end_of_month, face, clean_price, yield_pct (optional). Comma-, semicolon- or "
+               "tab-separated; dates as YYYY-MM-DD. Each bond is priced from its clean price, "
+               "else its yield, else the curve. Rows with problems are left out and listed.")
     if uploaded is None:
         st.info("Upload a portfolio CSV, or start from the template.")
         st.stop()
-    kind, param = "csv", uploaded.getvalue().decode("utf-8")
+    kind, param = "csv", decode_text(uploaded.getvalue())
 
 try:
     with st.spinner("Pricing the book…"):
-        book, result, seconds = run(kind, param, snap.name, quotes.as_of, settle, method.value)
+        current = run(kind, param, snap.name, quotes.as_of, valuation_date, settle, method.value)
 except (PricingError, ValueError) as err:
-    st.error(str(err))
+    st.error(str(err).replace("\n", "  \n"))
+    st.stop()
+book, result, seconds = current.book, current.result, current.seconds
+if current.skipped:
+    with st.expander(f"{len(current.skipped)} row{'s' if len(current.skipped) > 1 else ''} "
+                     f"left out of the file", icon=":material/warning:",
+                     expanded=result is None):
+        st.markdown("\n".join(f"- {m}" for m in current.skipped))
+if result is None:
+    st.error("No bond in the file could be priced.")
     st.stop()
 
 summary = result.summary()
@@ -141,8 +175,8 @@ m = st.columns(3)
 m[0].metric("Bonds", f"{n:,}")
 m[1].metric("Market value", money(summary["market_value"]),
             help=f"Face {money(summary['face'])}")
-m[2].metric("Priced in", f"{seconds:.2f} s", help=f"{n / seconds:,.0f} bonds a second: build, "
-            "curve price, yield, risk and Z-spread, on this machine, this run.")
+m[2].metric("Priced in", f"{seconds:.2f} s", help="Curve price, yield, risk and Z-spread of "
+            "every bond, including building the cash-flow tensors, on this machine, this run.")
 m = st.columns(3)
 m[0].metric("Yield (MV-weighted)", f"{summary['yield'] * 100:.3f}%")
 m[1].metric("Modified duration", f"{summary['modified_duration']:.3f}")
@@ -152,24 +186,30 @@ m[0].metric("DV01", money(summary["dv01"]), help=f"${summary['dv01']:,.0f}: the 
             "value for a 1 bp fall in every bond's yield.")
 z = summary["z_spread"]
 m[1].metric("Z-spread (MV-weighted)", "—" if np.isnan(z) else f"{round(z * 1e4, 1) + 0.0:.1f} bp")
-m[2].metric("Throughput", f"{n / seconds:,.0f}/s", help="Bonds priced a second, end to end.")
+if n >= THROUGHPUT_MIN:
+    m[2].metric("Throughput", f"{n / seconds:,.0f}/s", help="Bonds priced a second, end to end.")
+else:
+    m[2].metric("Throughput", "—", help=f"Shown for books of {THROUGHPUT_MIN:,} bonds or more: "
+                "for a small book, fixed costs dominate the time per bond. See the Performance "
+                "tab, or try the random book.")
+odd = ~np.isfinite(result.yield_) | (result.yield_ < -0.1) | (result.yield_ > 1.0)
+if odd.any():
+    st.warning(f"{int(odd.sum())} bond{'s have' if odd.sum() > 1 else ' has'} a yield outside "
+               f"−10% to 100% (e.g. {', '.join(book.ids[odd][:3])}): check their prices.")
 
 tab_holdings, tab_keyrates, tab_check, tab_perf = st.tabs(
     ["Holdings", "Key rates", "Agreement with the exact engine", "Performance"])
 
 # ---------------------------------------------------------------------------------------------
 with tab_holdings:
-    frame = result.frame()
-    frame.insert(1, "maturity", book.maturity)
-    frame.insert(2, "coupon_pct", book.coupon * 100)
-    shown = frame.head(TABLE_ROWS)
+    k = slice(0, TABLE_ROWS)  # only the rows shown are copied, however large the book
     table = pd.DataFrame({
-        "ID": shown["ids"], "Maturity": pd.to_datetime(shown["maturity"]).dt.date,
-        "Coupon (%)": shown["coupon_pct"], "Face": shown["face"], "Priced from": shown["source"],
-        "Clean": shown["clean"], "Accrued": shown["accrued"], "Yield (%)": shown["yield_"] * 100,
-        "Mod. duration": shown["modified_duration"], "Convexity": shown["convexity"],
-        "DV01 (per 100)": shown["dv01"], "Z-spread (bp)": shown["z_spread"] * 1e4,
-        "Flows": shown["flows"]})
+        "ID": book.ids[k], "Maturity": pd.to_datetime(book.maturity[k]).date,
+        "Coupon (%)": book.coupon[k] * 100, "Face": result.face[k],
+        "Priced from": result.source[k], "Clean": result.clean[k], "Accrued": result.accrued[k],
+        "Yield (%)": result.yield_[k] * 100, "Mod. duration": result.modified_duration[k],
+        "Convexity": result.convexity[k], "DV01 (per 100)": result.dv01[k],
+        "Z-spread (bp)": result.z_spread[k] * 1e4, "Flows": result.flows[k]})
     st.dataframe(table, hide_index=True, width="stretch", height=420, column_config={
         "Coupon (%)": st.column_config.NumberColumn(format="%.3f"),
         "Face": st.column_config.NumberColumn(format="localized"),
@@ -183,11 +223,12 @@ with tab_holdings:
     })
     if n > TABLE_ROWS:
         st.caption(f"First {TABLE_ROWS:,} of {n:,} bonds.")
-    if n <= 100_000:
-        st.download_button("Download results (CSV)", frame.to_csv(index=False),
-                           file_name="portfolio_results.csv", mime="text/csv")
+    if n <= DOWNLOAD_MAX:
+        st.download_button("Download results (CSV)", lambda: results_csv(current),
+                           file_name="portfolio_results.csv", mime="text/csv",
+                           on_click="ignore")
     else:
-        st.caption("Download is offered for books up to 100,000 bonds.")
+        st.caption(f"Download is offered for books up to {DOWNLOAD_MAX:,} bonds.")
 
 # ---------------------------------------------------------------------------------------------
 with tab_keyrates:
@@ -199,7 +240,8 @@ with tab_keyrates:
         st.info("Key rates for a large book take 22 curve repricings of every bond.")
     else:
         with st.spinner("Repricing the book on 22 bumped curves…"):
-            kr = key_rates(kind, param, snap.name, quotes.as_of, settle, method.value)
+            kr = key_rates(kind, param, snap.name, quotes.as_of, valuation_date, settle,
+                           method.value)
         fig = go.Figure(go.Bar(
             x=list(kr.labels), y=kr.portfolio.tolist(), marker_color=colors[0],
             marker_cornerradius=4, customdata=kr.kr01.tolist(),

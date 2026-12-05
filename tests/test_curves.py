@@ -232,6 +232,9 @@ def test_nss_fits_real_curves_closely(snap):
         fit = fit_nss(snap.curve(day))
         assert fit.rmse_bp < 6, day
         assert fit.max_abs_bp < 12, day
+        c = fit.curve  # plausible parameters: a non-negative level, humps kept apart
+        assert 0 <= c.beta0 <= 0.15 and max(abs(c.beta1), abs(c.beta2), abs(c.beta3)) <= 0.15
+        assert c.tau1 <= 5 <= c.tau2
 
 
 def test_nss_zero_rate_limits():

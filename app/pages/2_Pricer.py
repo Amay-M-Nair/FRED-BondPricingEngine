@@ -23,7 +23,10 @@ from bondengine.pricing.reference import (
 )
 from bondengine.risk.sensitivity import sensitivities
 from picker import choose_bond
-from ui import market, setup_page, sidebar
+from ui import market, pricing_error, setup_page, sidebar
+
+YIELD_RANGE = (-10.0, 100.0)  # % a year: outside it the input is almost surely a typo
+PRICE_RANGE = (1.0, 500.0)  # clean, per 100
 
 setup_page("Pricer", icon=":material/calculate:")
 valuation_date = sidebar()
@@ -75,6 +78,7 @@ if floating:
         sofr_day, sofr_default, sofr_note = None, None, "SOFR is published from 3 April 2018."
     index_pct = st.number_input(
         "Assumed SOFR (% a year)", value=sofr_default, step=0.01, format="%.4f",
+        min_value=-5.0, max_value=50.0,
         key=f"px_index_{sofr_day}",
         help="Projected flat for every future period. " + sofr_note)
     st.caption(sofr_note)
@@ -95,12 +99,17 @@ default_price = float(auction.high_price) if auction is not None else 100.0
 label = "Discount margin (%)" if floating else "Yield (% a year)"
 if mode == "Price":
     y_pct = st.number_input(label, value=default_yield, step=0.01, format="%.4f",
-                            key=f"px_y_{ts.id}_{convention}")
+                            min_value=YIELD_RANGE[0], max_value=YIELD_RANGE[1],
+                            key=f"px_y_{ts.id}_{convention}",
+                            help=f"From {YIELD_RANGE[0]:g}% to {YIELD_RANGE[1]:g}%.")
     if auction is not None and not floating:
         st.caption(f"Default: the last auction's high yield ({auction.auction_date:%d %b %Y}).")
 else:
     clean_in = st.number_input("Clean price (per 100)", value=default_price, step=0.03125,
-                               format="%.6f", key=f"px_p_{ts.id}")
+                               format="%.6f", min_value=PRICE_RANGE[0],
+                               max_value=PRICE_RANGE[1], key=f"px_p_{ts.id}",
+                               help="Per 100 of face, without accrued interest; from "
+                                    f"{PRICE_RANGE[0]:g} to {PRICE_RANGE[1]:g}.")
 
 try:
     s = setup(ts, settle, convention, index_rate=index_rate)
@@ -111,8 +120,11 @@ try:
     bp = price(s, y)
     sens = sensitivities(bp)
 except PricingError as err:
-    st.error(str(err))
+    pricing_error(err)
     st.stop()
+if mode == "Yield" and not YIELD_RANGE[0] / 100 <= y <= YIELD_RANGE[1] / 100:
+    st.warning(f"A clean price of {clean_in:,.6f} implies a yield of {float(y) * 100:,.2f}%: "
+               "check that it is a clean price per 100 of face.")
 
 # ---------------------------------------------------------------------------------------------
 # Results

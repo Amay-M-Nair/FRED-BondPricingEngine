@@ -84,7 +84,11 @@ bond, plus a portfolio CSV.
 | **Portfolio & Performance** | Price every outstanding Treasury, a random book of up to 1M bonds, or your CSV. See portfolio key rates, a live check against the exact engine, and the benchmarks. |
 | **Demand Elasticity** | Elasticity of auction demand by tenor, what moves it, an auction explorer, the market-based estimates and the caveats. |
 
-The sidebar sets the valuation date and the market data snapshot for every page.
+The sidebar sets the valuation date and the market data snapshot for every page. The date is
+limited to the days the snapshot covers, and every page uses only data published by then: the
+Treasury list holds the securities outstanding on that day, with their last auction before it,
+and the demand estimates use the auctions held by then. The app follows the system's light or
+dark setting.
 
 | | |
 |---|---|
@@ -97,7 +101,7 @@ The sidebar sets the valuation date and the market data snapshot for every page.
 ```mermaid
 flowchart LR
     subgraph data [data/snapshots, SHA-256 manifest]
-        TD[TreasuryDirect auctions]
+        TD[TreasuryDirect + fiscaldata auctions, 1979 on]
         FRED[FRED H.15 + SOFR]
         FD[fiscaldata auctions]
     end
@@ -198,7 +202,9 @@ tests/           unit, QuantLib cross-checks, property-based (hypothesis), golde
 - **Bootstrap**: each quote is a notional par Treasury. The zero curve reprices every quote.
 - **Interpolation**: linear zero and log-linear discount (both matching QuantLib), and monotone
   cubic (PCHIP, solved globally by Newton's method).
-- **Nelson–Siegel–Svensson**: fitted from a fixed grid of starts, so it is deterministic.
+- **Nelson–Siegel–Svensson**: fitted from a fixed grid of starts, so it is deterministic,
+  within bounds that keep the parameters plausible (a non-negative long-run level, betas within
+  ±15 points, and the two humps' decay times apart so they do not trade off).
 - **Spreads and risk**:
   - Z-spread (matching QuantLib).
   - G-spread over the Treasury curve.
@@ -256,7 +262,12 @@ tests/           unit, QuantLib cross-checks, property-based (hypothesis), golde
 |---|---|---|
 | `fred_h15_2026-12-04.csv` | FRED (St. Louis Fed) | Daily Treasury CMT yields (1M to 30Y) and SOFR, 2012 to 2026 |
 | `fiscaldata_auctions_2026-12-04.json` | fiscaldata.treasury.gov | Every fixed-coupon note and bond auction since 2012 (1,144) with demand |
-| `treasurydirect_auctions_2026-12-04.json` | TreasuryDirect | The latest 250 note auctions (from July 2021) and 250 bond auctions (from October 2012), the API's per-request limit; used by the Pricer's Treasury picker |
+| `treasurydirect_auctions_2026-12-04.json` | TreasuryDirect | The latest 250 note auctions (from July 2021) and 250 bond auctions (from October 2012), the API's per-request limit; the price-yield validation set, and the auctions fiscaldata has not published yet |
+| `fiscaldata_securities_2011-12-31.json` | fiscaldata.treasury.gov | Auctions from 1979 to 2011 of the 351 notes and bonds still outstanding in 2012 |
+
+The Treasury picker and the "Treasuries outstanding" book merge the three auction files
+([instruments/universe.py](bondengine/instruments/universe.py)), so every fixed-coupon note and
+bond outstanding on any date since 2012 is there: about 260 in 2012, 310 in 2018 and 350 in 2026.
 
 Each file's SHA-256 is in [data/snapshots/manifest.json](data/snapshots/manifest.json), and a
 file that does not match is refused. To rebuild them (FRED needs `FRED_API_KEY` in `.env`):
@@ -265,6 +276,8 @@ file that does not match is refused. To rebuild them (FRED needs `FRED_API_KEY` 
 .venv\Scripts\python -m bondengine.curves.fred 2012-01-01 2026-12-04
 .venv\Scripts\python -m bondengine.instruments.treasury data\snapshots\treasurydirect_auctions_2026-12-04.json
 .venv\Scripts\python -m bondengine.demand.data 2012-01-01 2026-12-04
+.venv\Scripts\python -m bondengine.instruments.universe
+.venv\Scripts\python -m benchmarks.results   # the Home page's results, from the snapshots
 ```
 
 ## Tests and benchmarks
@@ -287,5 +300,9 @@ $env:BONDENGINE_AGREEMENT = "10000"; .venv\Scripts\python -m pytest tests/test_b
 - **Demand estimates**: the bid-schedule slope uses accepted bids only, and bidders shade their
   bids in a uniform-price auction. The market-based estimates are limited by the free data, as
   explained above.
+- **Portfolio CSV**: rows with a value out of range (a coupon above 50%, a price of 0, a face
+  of 0 or less), a repeated id, or a bond not alive at settlement are left out and listed; the
+  rest are priced. The app and the CLI both read UTF-8 (with or without a byte-order mark) and
+  Windows-1252 files, separated by commas, semicolons (with decimal commas) or tabs.
 - **Benchmarks**: from a laptop, whose speed varies with temperature and power state. The
   report gives the machine and date.

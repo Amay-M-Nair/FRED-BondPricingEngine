@@ -87,7 +87,8 @@ class DiscountTerm:
     def value(self, y: Decimal) -> Decimal:
         base = CONTEXT.add(ONE, CONTEXT.add(self.c, CONTEXT.multiply(self.b, y)))
         if base <= 0:
-            raise PricingError(f"yield {y} is too low: 1 + c + b*y must stay positive")
+            raise PricingError(f"a yield of {float(y) * 100:.4f}% is too low for this bond: its "
+                               "discount factors would not be positive")
         if self.e == ONE:
             return CONTEXT.divide(ONE, base)
         return CONTEXT.power(base, CONTEXT.minus(self.e))
@@ -246,9 +247,12 @@ def solve_yield(s: PricingSetup, target_dirty: Decimal) -> Decimal:
     while s.dirty_price(hi) > target_dirty:
         hi = CONTEXT.multiply(hi, Decimal(2))
         if hi > Decimal(1000):
-            raise PricingError(f"price {target_dirty} is too low to solve for a yield")
+            raise PricingError(f"a dirty price of {float(target_dirty):,.6f} is too low: no "
+                               "yield up to 100,000% reaches it")
     if s.dirty_price(lo) < target_dirty:
-        raise PricingError(f"price {target_dirty} is above any price this bond can have")
+        raise PricingError(f"a dirty price of {float(target_dirty):,.6f} is above any price "
+                           f"this bond can have (at most {float(s.dirty_price(lo)):,.6f}, at "
+                           "the lowest yield its discounting allows)")
 
     tolerance = Decimal("1e-28")
     y = _initial_guess(s, lo, hi)

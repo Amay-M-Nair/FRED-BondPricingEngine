@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pandas as pd
 import streamlit as st
 
+from bondengine.snapshots import read_manifest
 from roadmap import BUSINESS_DAY_RULES, DAY_COUNTS, PHASES
 from ui import setup_page, sidebar
 
@@ -30,8 +31,26 @@ c3.metric("Business-day rules", f"{sum(BUSINESS_DAY_RULES.values())} / {len(BUSI
 c4.metric("Market data", "FRED")
 
 st.subheader("Results")
-REPORT = Path(__file__).resolve().parents[1] / "reports" / "benchmarks.json"
+REPORTS = Path(__file__).resolve().parents[1] / "reports"
+REPORT = REPORTS / "benchmarks.json"
+RESULTS = REPORTS / "results.json"
 throughput = "Run `python -m benchmarks.run` to measure."
+treasuries = demand = "Run `python -m benchmarks.results` to compute."
+stale = False
+if RESULTS.exists():
+    res = json.loads(RESULTS.read_text(encoding="utf-8"))
+    manifest = read_manifest(REPORTS.parent / "data" / "snapshots")
+    stale = any(manifest.get(name, {}).get("sha256") != digest
+                for name, digest in res["snapshots"].items())
+    a, d = res["auctions"], res["demand"]
+    count = f"all {a['count']:,}" if a["reproduced"] == a["count"] else         f"{a['reproduced']:,} of {a['count']:,}"
+    treasuries = (f"Published prices of {count} note and bond auctions from "
+                  f"{a['first'][:4]} to {a['last'][:4]} reproduced to all six decimals")
+    tenors = d["by_tenor_pct_per_bp"]
+    high, low = max(tenors, key=tenors.get), min(tenors, key=tenors.get)
+    demand = (f"{d['pooled_pct_per_bp']:.1f}% more demand per basis point of yield at "
+              f"Treasury auctions ({high.lower()} {tenors[high]:.0f}%, {low.lower()} "
+              f"{tenors[low]:.0f}%), with 95% confidence intervals")
 if REPORT.exists():
     report = json.loads(REPORT.read_text(encoding="utf-8"))
     largest = max(report["sizes"], key=int)
@@ -43,21 +62,22 @@ st.table(pd.DataFrame({
     "What": ["Real Treasuries", "Independent oracle", "Curves", "Fast vs exact engine",
              "Throughput", "Demand elasticity", "Determinism"],
     "Result": [
-        "Published prices of all 1,144 note and bond auctions since 2012 reproduced to all six "
-        "decimals",
+        treasuries,
         "Calendars (every day 1980 to 2100), day counts, schedules, prices, durations, "
         "convexity and Z-spreads match QuantLib on random inputs",
         "Every FRED quote repriced within 1e-15 by the bootstrap, for three interpolations",
         "Batch prices within about 1e-13 per 100 and yields within 1e-12 of the 34-digit "
         "engine, on 10,000 random bonds",
         throughput,
-        "15.5% more demand per basis point of yield at Treasury auctions (2-year 21%, 30-year "
-        "12%), with 95% confidence intervals",
+        demand,
         "Hashed data snapshots, an explicit valuation date, and byte-identical output from "
         "repeated runs",
     ]}).set_index("What"))
 st.caption("Each result is checked by the test suite (`pytest`) or recorded in "
-           "`reports/benchmarks.md`.")
+           "`reports/` (`benchmarks.md`, `results.json`).")
+if stale:
+    st.warning("The data snapshots have changed since `reports/results.json` was written: "
+               "run `python -m benchmarks.results` to update these results.")
 
 st.subheader("Roadmap")
 roadmap = pd.DataFrame(

@@ -54,9 +54,12 @@ def test_term_sheet_page_defaults_to_a_real_treasury():
 def test_term_sheet_page_form_builder(kind):
     at = _page().run()
     at.segmented_control(key="pick_source").set_value("Form").run()
-    at.selectbox(key="f_kind").set_value(kind)
+    at.segmented_control(key="f_kind").set_value(kind).run()
     at.button[0].click().run()
     _ok(at)
+    keys = {n.key for n in at.number_input}
+    assert ("f_coupon" in keys) == (kind is InstrumentType.FIXED)  # fields follow the type
+    assert ("f_spread" in keys) == (kind is InstrumentType.FRN)
 
 
 def test_term_sheet_page_reports_invalid_input():
@@ -86,7 +89,7 @@ def test_pricer_conventions(convention):
 
 def _frn(at):
     at.segmented_control(key="pick_source").set_value("Form").run()
-    at.selectbox(key="f_kind").set_value(InstrumentType.FRN)
+    at.segmented_control(key="f_kind").set_value(InstrumentType.FRN).run()
     at.button[0].click().run()
 
 
@@ -126,11 +129,35 @@ def test_market_page_interpolation_choices(method):
     _ok(at)
 
 
-def test_market_page_before_the_snapshot():
+def test_valuation_date_is_kept_within_the_snapshot():
     at = _page("3_Market_Data_and_Curves.py")
     at.session_state["valuation_date"] = date(2011, 6, 1)
     at.run()
-    assert at.warning and "no DGS10 quote" in at.warning[0].value
+    _ok(at)
+    assert at.date_input[0].value == date(2012, 1, 3)  # the snapshot's first day
+    assert at.date_input[0].max == date(2026, 12, 4)  # the day it was downloaded
+
+
+def test_market_page_keeps_the_typed_price_when_the_method_changes():
+    at = _page("3_Market_Data_and_Curves.py").run()
+    box = next(n for n in at.number_input if n.label.startswith("Market clean price"))
+    box.set_value(97.0).run()
+    at.segmented_control(key="mc_method").set_value("Linear zero").run()
+    _ok(at)
+    box = next(n for n in at.number_input if n.label.startswith("Market clean price"))
+    assert box.value == 97.0
+    labels = [m.label for m in at.metric]
+    assert float(at.metric[labels.index("Z-spread")].value.split()[0]) > 20
+
+
+@pytest.mark.parametrize("page", ["1_Term_Sheet_and_Cash_Flows.py", "2_Pricer.py",
+                                  "3_Market_Data_and_Curves.py"])
+def test_past_valuation_dates_pick_a_treasury_alive_then(page):
+    at = _page(page)
+    at.session_state["valuation_date"] = date(2018, 6, 4)
+    at.run()
+    _ok(at)
+    assert any("Treasuries outstanding on 04 Jun 2018" in c.value for c in at.caption)
 
 
 def test_portfolio_page_prices_the_outstanding_treasuries():
@@ -169,5 +196,9 @@ def test_demand_page_runs_and_explores_a_tenor():
     assert at.title[0].value == "Demand Elasticity"
     assert at.metric[0].value == "1,144"
     assert at.metric[1].value.endswith("%")
+    at.session_state["valuation_date"] = date(2016, 6, 30)
+    at.run()
+    _ok(at)
+    assert int(at.metric[0].value.replace(",", "")) < 400  # only auctions held by then
     at.selectbox(key="de_tenor").set_value("2-Year").run()
     _ok(at)

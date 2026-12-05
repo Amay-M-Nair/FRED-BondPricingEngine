@@ -17,12 +17,12 @@ from bondengine.curves.bootstrap import BootstrapResult, bootstrap
 from bondengine.curves.fred import CurveQuotes, MarketDataError, SOFR, Tenor
 from bondengine.curves.interp import Interpolation
 from bondengine.curves.nss import NSSFit, ParYields, fit_nss
-from bondengine.instruments import InstrumentType
+from bondengine.instruments import InstrumentType, TermSheet
 from bondengine.pricing.reference import PricingError, settlement_date
 from bondengine.pricing.spreads import curve_bond, spreads
 from bondengine.risk.keyrate import curve_risk
 from picker import choose_bond
-from ui import load_market, market, series_colors, setup_page, sidebar
+from ui import load_market, market, pricing_error, series_colors, setup_page, sidebar
 
 setup_page("Market Data & Curves", icon=":material/show_chart:")
 valuation_date = sidebar()
@@ -52,6 +52,15 @@ def nss_for(name: str, day: date) -> NSSFit:
     return fit_nss(load_market(name).curve(day))
 
 
+@st.cache_resource(show_spinner=False, max_entries=64)
+def risk_for(name: str, day: date, method_value: str, ts_yaml: str, settle: date, z: float,
+             _ts: TermSheet):
+    """Key-rate and effective risk: 26 rebootstraps, so computed once per input, not per
+    rerun (the term sheet's YAML identifies the bond in the cache)."""
+    return curve_risk(curve_bond(_ts, settle), load_market(name).curve(day),
+                      Interpolation(method_value), z)
+
+
 def pct(x: float | Decimal | None, digits: int = 3) -> str:
     return "—" if x is None else f"{float(x) * 100:.{digits}f}%"
 
@@ -78,7 +87,7 @@ method = Interpolation(st.segmented_control(
     "Interpolation", list(Interpolation), default=Interpolation.MONOTONE_CUBIC,
     format_func=lambda m: m.value, key="mc_method") or Interpolation.MONOTONE_CUBIC)
 st.caption(method.description)
-result = curve_for(snap.name, valuation_date, method.value)
+result = curve_for(snap.name, quotes.as_of, method.value)
 curve = result.curve
 
 m = st.columns(5)
@@ -144,9 +153,9 @@ with tab_curves:
 with tab_methods:
     kind = st.segmented_control("Rate", ["Forward", "Zero"], default="Forward",
                                 key="mc_kind") or "Forward"
-    fit = nss_for(snap.name, valuation_date)
+    fit = nss_for(snap.name, quotes.as_of)
     fig = go.Figure()
-    curves = [(m.value, curve_for(snap.name, valuation_date, m.value).curve)
+    curves = [(m.value, curve_for(snap.name, quotes.as_of, m.value).curve)
               for m in Interpolation] + [("Nelson–Siegel–Svensson", fit.curve)]
     for (name, c), color in zip(curves, colors):
         y = c.forward_rate(grid) if kind == "Forward" else c.zero_rate(grid, 2)
@@ -163,15 +172,23 @@ with tab_methods:
 
     left, right = st.columns([2, 3])
     with left:
-        st.markdown("**NSS parameters**")
+        st.markdown("**NSS fit**")
         c = fit.curve
+        short, long_ = c.continuous_zero(1 / 12), c.continuous_zero(30.0)
         st.dataframe(pd.DataFrame({
-            "Parameter": ["β0 (level)", "β1 (slope)", "β2 (hump 1)", "β3 (hump 2)", "τ1 (years)",
-                          "τ2 (years)"],
-            "Value": [f"{c.beta0 * 100:.4f}%", f"{c.beta1 * 100:.4f}%", f"{c.beta2 * 100:.4f}%",
+            "Parameter": ["Zero rate at 1 month", "Zero rate at 30 years",
+                          "β0 (limit beyond 30 years)", "β1 (slope)", "β2 (hump 1)",
+                          "β3 (hump 2)", "τ1 (years)", "τ2 (years)"],
+            "Value": [f"{short * 100:.4f}%", f"{long_ * 100:.4f}%", f"{c.beta0 * 100:.4f}%",
+                      f"{c.beta1 * 100:.4f}%", f"{c.beta2 * 100:.4f}%",
                       f"{c.beta3 * 100:.4f}%", f"{c.tau1:.4f}", f"{c.tau2:.4f}"]}),
             hide_index=True, width="stretch")
-        st.caption(f"RMSE {fit.rmse_bp:.2f} bp, largest miss {fit.max_abs_bp:.2f} bp.")
+        st.caption(f"RMSE {fit.rmse_bp:.2f} bp, largest miss {fit.max_abs_bp:.2f} bp; zero "
+                   "rates continuously compounded. Read the fitted curve, not the parameters "
+                   "one by one: β0 is where the curve heads far beyond the last quote, which "
+                   "no quote pins down, and the humps trade off against it. The fit keeps β0 "
+                   "between 0 and 15%, the other betas within ±15%, and the humps' decay "
+                   "times apart (τ1 ≤ 5 ≤ τ2 ≤ 30 years).")
     with right:
         labels = [t.label for t in quotes.tenors]
         bars = go.Figure(go.Bar(x=labels, y=list(fit.residuals_bp), marker_color=colors[0],
@@ -220,16 +237,22 @@ with tab_bond:
     try:
         bond = curve_bond(ts, settle)
     except PricingError as err:
-        st.error(str(err))
+        pricing_error(err)
         st.stop()
-    model_clean = bond.clean(curve)
+    model_clean = round(bond.clean(curve), 6)
 
+    # The price you type is kept when the interpolation changes; until you type one, it
+    # follows the curve's own price (so the Z-spread starts at zero for every method).
+    price_key = f"mc_px_{ts.id}_{settle}_{quotes.as_of}"
+    if st.session_state.get(price_key) in (None, st.session_state.get(f"{price_key}_curve")):
+        st.session_state[price_key] = model_clean
+    st.session_state[f"{price_key}_curve"] = model_clean
     c1, c2 = st.columns([1, 2])
-    clean = c1.number_input("Market clean price (per 100)", value=round(model_clean, 4),
-                            step=0.03125, format="%.6f",
-                            key=f"mc_px_{ts.id}_{settle}_{quotes.as_of}_{method.name}")
+    clean = c1.number_input("Market clean price (per 100)", step=0.03125, format="%.6f",
+                            min_value=1.0, max_value=500.0, key=price_key)
     c1.caption(f"Settles {settle:%d %b %Y}. The default is the curve's own price, so the "
-               "Z-spread starts at zero: enter a dealer quote to see the bond's spread.")
+               "Z-spread starts at zero: enter a dealer quote to see the bond's spread. It is "
+               "kept if you change the interpolation.")
     with c2.expander("Swap rates for the I-spread (FRED has none)"):
         swap_tenors = ["1Y", "2Y", "3Y", "5Y", "7Y", "10Y", "20Y", "30Y"]
         edited = st.data_editor(
@@ -249,9 +272,10 @@ with tab_bond:
     try:
         s = spreads(bond, curve, quotes, clean, swaps)
         with st.spinner("Rebootstrapping the curve for each key rate…"):
-            risk = curve_risk(bond, quotes, method, s.z_spread)
+            risk = risk_for(snap.name, quotes.as_of, method.value, ts.to_yaml(), settle,
+                            float(s.z_spread), ts)
     except (PricingError, ValueError) as err:
-        st.error(str(err))
+        pricing_error(err)
         st.stop()
 
     r1 = st.columns(3)

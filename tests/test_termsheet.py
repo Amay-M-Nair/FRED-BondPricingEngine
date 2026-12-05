@@ -134,7 +134,8 @@ def test_amortization_must_leave_principal_for_maturity():
 
 
 def test_not_yaml():
-    with pytest.raises(TermSheetError, match="not valid YAML"):
+    with pytest.raises(TermSheetError, match="not valid YAML") as err:
         parse_termsheet("id: [unclosed")
+    assert "at line 1, column 14" in str(err.value) and "<unicode string>" not in str(err.value)
     with pytest.raises(TermSheetError, match="mapping"):
         parse_termsheet("- just\n- a list")

@@ -20,6 +20,8 @@ from bondengine.batch.portfolio import (
     TEMPLATE,
     analyse_book,
     book_key_rates,
+    decode_text,
+    parse_portfolio_csv,
     read_portfolio_csv,
     treasury_book,
 )
@@ -264,6 +266,45 @@ def test_analyse_book_price_sources(curve):
     s = r.summary()
     assert s["dv01"] == pytest.approx(float(np.dot(r.face / 100, r.dv01)))
     assert s["market_value"] == pytest.approx(float(np.dot(r.face, r.dirty) / 100))
+
+
+def test_portfolio_csv_reads_excel_files():
+    """Excel's 'CSV UTF-8' adds a byte-order mark; European Excel writes semicolons and
+    decimal commas; older Excel and Notepad save in Windows-1252."""
+    text = "id;coupon_pct;maturity;clean_price\nA;4,25;2030-01-15;99,5\n"
+    for data in (text.encode("utf-8-sig"), text.encode("cp1252")):
+        p = parse_portfolio_csv(decode_text(data), SETTLE)
+        assert p.skipped == () and list(p.book.ids) == ["A"]
+        assert p.book.coupon[0] == 0.0425 and p.clean[0] == 99.5
+    assert decode_text("id,£".encode("cp1252")) == "id,£"
+    tabs = parse_portfolio_csv("id\tcoupon_pct\tmaturity\nB\t5\t2031-01-01\n")
+    assert list(tabs.book.ids) == ["B"]
+
+
+@pytest.mark.parametrize("row, reason", [
+    ("X,4,2030-01-01,0,,", "face 0 is outside"),
+    ("X,-1,2030-01-01,,,", "coupon_pct -1 is outside"),
+    ("X,400,2030-01-01,,,", "coupon_pct 400 is outside"),
+    ("X,4,2030-01-01,,0,", "clean_price 0 is outside"),
+    ("X,4,2030-01-01,,,900", "yield_pct 900 is outside"),
+    ("X,4,2030-02-30,,,", "not a date"),
+    ("X,four,2030-01-01,,,", "not a number"),
+    ("X,4,2020-01-01,,,", "matured"),
+    ("A,4,2031-01-01,,,", "id repeats line 2"),
+])
+def test_bad_rows_are_left_out_and_the_rest_priced(row, reason, curve):
+    text = f"id,coupon_pct,maturity,face,clean_price,yield_pct\nA,4,2030-01-01,,,\n{row}\n"
+    p = parse_portfolio_csv(text, SETTLE)
+    assert list(p.book.ids) == ["A"]
+    assert len(p.skipped) == 1 and reason in p.skipped[0] and p.skipped[0].startswith("line 3")
+    r = analyse_book(p.book, SETTLE, clean=p.clean, yields=p.yields, curve=curve)
+    assert np.isfinite(r.yield_).all()
+
+
+def test_bond_not_yet_accruing_is_left_out():
+    p = parse_portfolio_csv("id,coupon_pct,maturity,dated_date\nN,4,2036-01-01,2027-01-01\n",
+                            SETTLE)
+    assert len(p.book) == 0 and "starts accruing on 2027-01-01" in p.skipped[0]
 
 
 def test_portfolio_csv_errors_are_all_reported():

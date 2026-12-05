@@ -10,9 +10,12 @@ Wright, 2007). Unlike the bootstrap it does not pass through every quote: six pa
 eleven quotes, which shows how much of the bootstrapped curve's shape is noise.
 
 The fit minimises the squared differences, in basis points, between the par yields the NSS curve
-implies (same notional par bonds as the bootstrap) and the quoted par yields. It starts from a
-fixed grid of (tau1, tau2) pairs, each with betas from a linear fit, and keeps the best result,
-so it is deterministic.
+implies (same notional par bonds as the bootstrap) and the quoted par yields, within bounds that
+keep the parameters plausible (`LOWER`, `UPPER`). It starts from a fixed grid of (tau1, tau2)
+pairs, each with betas from a linear fit, and keeps the best result, so it is deterministic.
+
+b0 is the zero rate's limit far beyond 30 years, where there are no quotes, so it is only loosely
+pinned down: the curve within the quoted maturities is what the fit determines.
 """
 
 from dataclasses import dataclass
@@ -25,8 +28,11 @@ from .interp import Curve, coupon_times
 
 TAU1_STARTS = (0.5, 1.0, 2.0, 4.0)
 TAU2_STARTS = (5.0, 10.0, 20.0)
-LOWER = (-0.1, -0.5, -0.5, -0.5, 0.05, 0.5)
-UPPER = (0.3, 0.5, 0.5, 0.5, 15.0, 50.0)
+# Bounds that keep the parameters meaningful: a non-negative long-run level, betas within 15
+# percentage points, and the two humps' decay times apart (tau1 up to 5 years, tau2 from 5 to
+# 30), since two humps of similar width are collinear and trade off against each other.
+LOWER = (0.0, -0.15, -0.15, -0.15, 0.05, 5.0)
+UPPER = (0.15, 0.15, 0.15, 0.15, 5.0, 30.0)
 
 
 def _loadings(t: np.ndarray, tau1: float, tau2: float) -> np.ndarray:

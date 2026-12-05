@@ -1,0 +1,25 @@
+{
+ "date": "2026-12-06",
+ "snapshots": {
+  "fiscaldata_auctions_2026-12-04.json": "cd1a98fd63a353917a1c12e5cab06ff8525efe617c4e1c060961e44dd0ffda0d",
+  "fred_h15_2026-12-04.csv": "d21ca99cc9dbbc5477eabb7d0687d683c6c9a3c9af4bca910f8a9d4f2b16312a"
+ },
+ "auctions": {
+  "count": 1144,
+  "reproduced": 1144,
+  "first": "2012-01-10",
+  "last": "2026-10-08"
+ },
+ "demand": {
+  "pooled_pct_per_bp": 15.47232365601719,
+  "by_tenor_pct_per_bp": {
+   "2-Year": 21.335413134498054,
+   "3-Year": 19.350826294940482,
+   "5-Year": 14.68618353823312,
+   "7-Year": 14.307755951005563,
+   "10-Year": 14.36633011769953,
+   "20-Year": 11.805854925724828,
+   "30-Year": 12.716359038907699
+  }
+ }
+}
