@@ -1,0 +1,25 @@
+# Checks the submission's one-command run on a clean Linux machine: builds the pinned
+# container, runs the end-to-end demo (timed against the 3-minute budget), then the test suite.
+name: container
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  one-command-run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: One-command run (build and demo), timed
+        run: |
+          start=$(date +%s)
+          docker build -t yubi-bond-engine . && docker run --rm yubi-bond-engine
+          elapsed=$(( $(date +%s) - start ))
+          echo "One-command run took ${elapsed} s"
+          test "$elapsed" -lt 180
+
+      - name: Test suite in the container
+        run: docker run --rm yubi-bond-engine python -m pytest -q

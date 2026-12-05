@@ -8,6 +8,7 @@
     bondengine portfolio examples/portfolio.csv --date 2026-12-04 --out results.csv
     bondengine demand
     bondengine snapshots
+    bondengine demo
 
 Every result depends only on the inputs and the dated, hash-checked data snapshots: the
 valuation date is always given (`--date`), nothing reads the clock, and two runs with the same
@@ -461,6 +462,14 @@ def cmd_snapshots(args) -> str:
 # ---------------------------------------------------------------------------------------------
 
 
+def cmd_demo(args) -> int:
+    from .demo import run
+
+    if args.bonds < 1:
+        raise CliError("--bonds must be at least 1")
+    return run(args.date, args.bonds, args.seed, Path(args.out))
+
+
 def build_parser() -> argparse.ArgumentParser:
     from .pricing.reference import YieldConvention
     from .curves.interp import Interpolation
@@ -533,6 +542,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add("snapshots", "List the data snapshots and verify their SHA-256 hashes.")
     p.set_defaults(run=cmd_snapshots)
+
+    p = sub.add_parser("demo", help="End-to-end run on the sample data, checking invariants.",
+                       description="Price the examples, curves, a portfolio, a random book and "
+                                   "the auction data, checking the engine's invariants; exit "
+                                   "status 1 if any check fails.")
+    p.add_argument("--date", type=_date, default=date(2026, 12, 4),
+                   help="valuation date (default 2026-12-04)")
+    p.add_argument("--bonds", type=int, default=100_000, help="random book size (default 100,000)")
+    p.add_argument("--seed", type=int, default=2026, help="random book seed (default 2026)")
+    p.add_argument("--out", default="out", help="directory for the report (default out)")
+    p.set_defaults(run=cmd_demo)
     return parser
 
 
@@ -551,6 +571,8 @@ def main(argv: list[str] | None = None) -> int:
     except FileNotFoundError as err:
         print(f"bondengine {args.command}: error: {err.filename}: no such file", file=sys.stderr)
         return 2
+    if isinstance(output, int):  # demo prints as it goes and returns its exit status
+        return output
     sys.stdout.write(output + "\n")
     return 0
 

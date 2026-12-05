@@ -1,0 +1,19 @@
+# Secrets: the FRED API key never goes into an image.
+.env
+
+# Local environments, caches and outputs
+.venv/
+venv/
+.git/
+.claude/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.hypothesis/
+.benchmarks/
+build/
+dist/
+out/
+data/raw/
+data/cache/

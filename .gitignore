@@ -25,3 +25,6 @@ data/cache/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Demo output
+out/

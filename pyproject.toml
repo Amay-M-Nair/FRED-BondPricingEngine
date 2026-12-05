@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,29 +7,30 @@ name = "bondengine"
 version = "1.0.0"
 description = "Deterministic, high-precision, high-throughput bond pricing engine with FRED market data"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.12"
 dependencies = [
-    "numpy>=1.26",
-    "pandas>=2.1",
-    "scipy>=1.11",
-    "requests>=2.31",
-    "pyyaml>=6.0",
-    "python-dotenv>=1.0",
+    "numpy==2.4.6",
+    "pandas==3.1.2",
+    "scipy==1.17.1",
+    "requests==2.34.2",
+    "pyyaml==6.0.4",
+    "python-dotenv==1.2.4",
 ]
 
 [project.scripts]
 bondengine = "bondengine.cli:main"
 
+# Exact versions everywhere: requirements.lock pins every transitive package as well.
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.0",
-    "hypothesis>=6.100",
-    "QuantLib>=1.34",
-    "pytest-benchmark>=4.0",
+    "pytest==9.2.0",
+    "hypothesis==6.170.28",
+    "QuantLib==1.44",
+    "pytest-benchmark==5.3.1",
 ]
 app = [
-    "streamlit>=1.38",
-    "plotly>=5.20",
+    "streamlit==1.68.0",
+    "plotly==7.2.0",
 ]
 
 [tool.setuptools.packages.find]

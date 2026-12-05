@@ -10,6 +10,41 @@ seconds, and estimates the price elasticity of demand at US Treasury auctions.
 
 ![Market Data & Curves page](docs/screenshots/04_market_data.png)
 
+## Run it: one command
+
+```bash
+docker build -t yubi-bond-engine . && docker run --rm yubi-bond-engine
+```
+
+(or `make run`). It builds a pinned container and runs `python -m bondengine demo`, end to end
+on the sample data in [examples/](examples/) and the committed data snapshots, in about 15
+seconds after the build. Each step checks an invariant, and the run exits with status 1 if any
+fails:
+
+| Step | What it computes | Invariant checked |
+|---|---|---|
+| Data | Every snapshot's SHA-256 | Matches [manifest.json](data/snapshots/manifest.json) |
+| Term sheets | Five example bonds: price, accrued, yield, duration | Yield → price → yield round trip within 1e-20; analytic = finite-difference duration |
+| Curves | FRED Treasury curve, three interpolations | Every quote reprices to par within 1e-12 |
+| Spreads | Z- and G-spread, key rates of a 10-year at 98.75 | Key rates add up to the effective duration |
+| Portfolio | [examples/portfolio.csv](examples/portfolio.csv) on the curve | Every yield finite; bad rows listed |
+| Batch engine | A random book of 100,000 bonds | 50 bonds repriced by the exact engine within 1e-10; results identical across chunk sizes and order |
+| Demand | 1,144 Treasury auctions | Every published price reproduced to six decimals |
+
+`--bonds`, `--seed` and `--date` change the inputs, e.g. `docker run --rm yubi-bond-engine
+python -m bondengine demo --bonds 1000000 --seed 7`. The report goes to `out/demo_report.json`.
+
+| Also in the container | Command |
+|---|---|
+| Full test suite (304 tests, about 3–4 minutes) | `docker run --rm yubi-bond-engine python -m pytest` |
+| Command line | `docker run --rm yubi-bond-engine python -m bondengine --help` |
+| The app, on http://localhost:8501 | `docker run --rm -p 8501:8501 yubi-bond-engine python -m streamlit run app/Home.py --server.address 0.0.0.0` |
+
+Every dependency is pinned: [requirements.lock](requirements.lock) lists the exact version of
+all 48 packages (installed with `--no-deps`, so nothing else can enter), `pyproject.toml` pins
+its direct dependencies, and the base image is pinned by digest. Without Docker, on Python 3.11:
+`python -m pip install --no-deps -r requirements.lock`, then `python -m bondengine demo`.
+
 ## Results
 
 | What | Result | Checked by |
@@ -24,9 +59,12 @@ seconds, and estimates the price elasticity of demand at US Treasury auctions.
 
 ## Quick start
 
+On Windows without Docker:
+
 ```powershell
 py -3.11 -m venv .venv
-.venv\Scripts\python -m pip install -e ".[dev,app]"
+.venv\Scripts\python -m pip install --no-deps -r requirements.lock
+.venv\Scripts\python -m pip install --no-deps -e .
 .venv\Scripts\bondengine price examples/ust_10y.yaml --date 2026-12-04 --price 98-24+
 ```
 

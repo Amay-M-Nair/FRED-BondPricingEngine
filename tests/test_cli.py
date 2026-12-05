@@ -141,6 +141,17 @@ def test_portfolio_skips_bad_rows_with_a_warning(capsys, tmp_path):
     assert code == 2 and "no bond left to price" in err
 
 
+def test_demo_runs_end_to_end_and_checks_every_invariant(capsys, tmp_path):
+    """The one-command run (`docker run` calls it) on a small fresh random book."""
+    code, out, _ = run(capsys, "demo", "--bonds", "3000", "--seed", "11", "--out",
+                       str(tmp_path))
+    assert code == 0 and "All checks passed" in out and "[FAIL]" not in out
+    report = json.loads((tmp_path / "demo_report.json").read_text(encoding="utf-8"))
+    assert report["failures"] == [] and len(report["steps"]) == 8
+    assert report["steps"]["demand"]["reproduced"] == 1144
+    assert (tmp_path / "portfolio_results.csv").exists()
+
+
 def test_demand_table(capsys):
     code, out, _ = run(capsys, "demand", "--format", "json")
     data = json.loads(out)
