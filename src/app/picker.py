@@ -19,7 +19,7 @@ from bondengine.instruments.treasury import TreasuryAuction
 from bondengine.instruments.universe import Outstanding, load_universe, outstanding
 from bondengine.schedule import StubType
 
-SNAPSHOTS = Path(__file__).resolve().parents[1] / "data" / "snapshots"
+SNAPSHOTS = Path(__file__).resolve().parents[2] / "data" / "snapshots"
 SOURCES = ["US Treasury", "Form", "Upload YAML"]
 
 

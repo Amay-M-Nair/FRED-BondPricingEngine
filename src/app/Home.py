@@ -31,7 +31,7 @@ c3.metric("Business-day rules", f"{sum(BUSINESS_DAY_RULES.values())} / {len(BUSI
 c4.metric("Market data", "FRED")
 
 st.subheader("Results")
-REPORTS = Path(__file__).resolve().parents[1] / "reports"
+REPORTS = Path(__file__).resolve().parents[2] / "reports"
 REPORT = REPORTS / "benchmarks.json"
 RESULTS = REPORTS / "results.json"
 throughput = "Run `python -m benchmarks.run` to measure."

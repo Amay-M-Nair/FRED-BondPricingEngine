@@ -36,9 +36,9 @@ python -m bondengine demo --bonds 1000000 --seed 7`. The report goes to `out/dem
 
 | Also in the container | Command |
 |---|---|
-| Full test suite (304 tests, about 3–4 minutes) | `docker run --rm yubi-bond-engine python -m pytest` |
+| Full test suite (316 tests, about 3–4 minutes) | `docker run --rm yubi-bond-engine python -m pytest` |
 | Command line | `docker run --rm yubi-bond-engine python -m bondengine --help` |
-| The app, on http://localhost:8501 | `docker run --rm -p 8501:8501 yubi-bond-engine python -m streamlit run app/Home.py --server.address 0.0.0.0` |
+| The app, on http://localhost:8501 | `docker run --rm -p 8501:8501 yubi-bond-engine python -m streamlit run src/app/Home.py --server.address 0.0.0.0` |
 
 Every dependency is pinned: [requirements.lock](requirements.lock) lists the exact version of
 all 48 packages (installed with `--no-deps`, so nothing else can enter), `pyproject.toml` pins
@@ -89,7 +89,7 @@ A FRED key (in `.env`, copied from `.env.example`) is needed only to rebuild a s
 To start the app:
 
 ```powershell
-.venv\Scripts\python -m streamlit run app/Home.py
+.venv\Scripts\python -m streamlit run src/app/Home.py
 ```
 
 ## Command line
@@ -106,6 +106,19 @@ other programs, with exact decimals as strings. Invalid input exits with status 
 | `portfolio FILE.csv --date D [--out results.csv] [--key-rates]` | Batch-price a portfolio on the curve: per-bond results and portfolio totals. |
 | `demand` | Elasticity of demand at Treasury auctions, by tenor, and what moves it. |
 | `snapshots` | List the data snapshots and verify their SHA-256 hashes. |
+| `demo [--date D] [--bonds N] [--seed S]` | The end-to-end run with invariant checks (what `docker run` does). |
+
+**Your own market data.** `--snapshot` takes a registered snapshot's name or the path of any
+CSV in the same format: a `date` column (YYYY-MM-DD, ascending), then any of `DGS1MO`, `DGS3MO`,
+`DGS6MO`, `DGS1`, `DGS2`, `DGS3`, `DGS5`, `DGS7`, `DGS10` (required), `DGS20`, `DGS30` and `SOFR`,
+in percent; blank or `.` marks a missing value. The file is checked line by line, and its
+SHA-256 is printed so the run can be traced. A valuation date after the data ends is refused
+(for an outside file, more than four days after its last row), rather than silently priced on
+stale quotes. For example:
+
+```bash
+bondengine spread examples/ust_10y.yaml --date 2027-03-02 --price 99 --snapshot my_quotes.csv
+```
 
 [examples/](examples/) has term sheets for the Treasury note above, a 30/360 corporate bond
 with a short first coupon, a zero-coupon STRIP, a SOFR floating-rate note and a sinking-fund
@@ -159,9 +172,9 @@ flowchart LR
 ```
 
 ```
-bondengine/
+src/bondengine/
   conventions/   calendars (US Government Bond, NYSE, weekends), business-day rules, 8 day counts
-  instruments/   term sheets (YAML, validation), TreasuryDirect auction records
+  instruments/   term sheets (YAML, validation), Treasury auction records, universe.py
   schedule.py    coupon schedules: backward/forward, short/long stubs, end-of-month rule
   cashflows.py   exact cash-flow tables
   pricing/       reference.py (exact Decimal price <-> yield), spreads.py (curve price, Z/G/I)
@@ -170,10 +183,13 @@ bondengine/
   batch/         tensor.py, build.py, vectorised.py, portfolio.py
   demand/        data.py (auction snapshot), model.py (elasticities, regressions)
   snapshots.py   SHA-256 manifest
-  cli.py         command-line interface
-app/             Streamlit pages (they only call bondengine)
+  cli.py         command-line interface; demo.py, the end-to-end run
+src/app/         Streamlit pages (they only call bondengine)
+data/snapshots/  hash-checked market and auction data
+examples/        sample term sheets and a portfolio CSV
 benchmarks/      throughput benchmarks -> reports/
-tests/           unit, QuantLib cross-checks, property-based (hypothesis), golden data
+tests/           unit, edge-case and invariant tests: QuantLib cross-checks, property-based
+                 (hypothesis), golden data
 ```
 
 **Design principles**
@@ -193,15 +209,15 @@ tests/           unit, QuantLib cross-checks, property-based (hypothesis), golde
 
 | Requirement | Code | Where to see it |
 |---|---|---|
-| Deterministic | [numeric.py](bondengine/numeric.py) (fixed `Decimal` context, exact `Fraction` year fractions), [snapshots.py](bondengine/snapshots.py) and [manifest.json](data/snapshots/manifest.json), explicit dates throughout; batch sums in a fixed order | Sidebar date and snapshot hash; `bondengine snapshots`; byte-identical CLI test |
-| High-throughput | [batch/](bondengine/batch/), [benchmarks/run.py](benchmarks/run.py) → [reports/benchmarks.md](reports/benchmarks.md) | Portfolio & Performance; `bondengine portfolio` |
-| Bond pricing | [pricing/reference.py](bondengine/pricing/reference.py), [pricing/spreads.py](bondengine/pricing/spreads.py), [batch/vectorised.py](bondengine/batch/vectorised.py) | Pricer; `bondengine price` |
-| Market data | [curves/](bondengine/curves/) (FRED Treasury CMT and SOFR; bootstrap; three interpolations; NSS) | Market Data & Curves; `bondengine curve` |
-| Complex term-sheet conventions | [instruments/termsheet.py](bondengine/instruments/termsheet.py), [conventions/](bondengine/conventions/), [schedule.py](bondengine/schedule.py) | Term Sheet & Cash Flows; [examples/](examples/) |
-| Day-count fractions | [conventions/daycount.py](bondengine/conventions/daycount.py) (8 methods, exact) | Term Sheet & Cash Flows: day-count comparison |
-| Cash-flow schedules | [schedule.py](bondengine/schedule.py), [cashflows.py](bondengine/cashflows.py) | Term Sheet & Cash Flows; `bondengine cashflows` |
-| Price elasticity (price sensitivity) | [risk/sensitivity.py](bondengine/risk/sensitivity.py) (elasticity w.r.t. 1 + y/f, which is minus the Macaulay duration in periods), [risk/keyrate.py](bondengine/risk/keyrate.py) | Pricer; Market Data & Curves |
-| Price elasticity of demand | [demand/](bondengine/demand/) | Demand Elasticity; `bondengine demand` |
+| Deterministic | [numeric.py](src/bondengine/numeric.py) (fixed `Decimal` context, exact `Fraction` year fractions), [snapshots.py](src/bondengine/snapshots.py) and [manifest.json](data/snapshots/manifest.json), explicit dates throughout; batch sums in a fixed order | Sidebar date and snapshot hash; `bondengine snapshots`; byte-identical CLI test |
+| High-throughput | [batch/](src/bondengine/batch/), [benchmarks/run.py](benchmarks/run.py) → [reports/benchmarks.md](reports/benchmarks.md) | Portfolio & Performance; `bondengine portfolio` |
+| Bond pricing | [pricing/reference.py](src/bondengine/pricing/reference.py), [pricing/spreads.py](src/bondengine/pricing/spreads.py), [batch/vectorised.py](src/bondengine/batch/vectorised.py) | Pricer; `bondengine price` |
+| Market data | [curves/](src/bondengine/curves/) (FRED Treasury CMT and SOFR; bootstrap; three interpolations; NSS) | Market Data & Curves; `bondengine curve` |
+| Complex term-sheet conventions | [instruments/termsheet.py](src/bondengine/instruments/termsheet.py), [conventions/](src/bondengine/conventions/), [schedule.py](src/bondengine/schedule.py) | Term Sheet & Cash Flows; [examples/](examples/) |
+| Day-count fractions | [conventions/daycount.py](src/bondengine/conventions/daycount.py) (8 methods, exact) | Term Sheet & Cash Flows: day-count comparison |
+| Cash-flow schedules | [schedule.py](src/bondengine/schedule.py), [cashflows.py](src/bondengine/cashflows.py) | Term Sheet & Cash Flows; `bondengine cashflows` |
+| Price elasticity (price sensitivity) | [risk/sensitivity.py](src/bondengine/risk/sensitivity.py) (elasticity w.r.t. 1 + y/f, which is minus the Macaulay duration in periods), [risk/keyrate.py](src/bondengine/risk/keyrate.py) | Pricer; Market Data & Curves |
+| Price elasticity of demand | [demand/](src/bondengine/demand/) | Demand Elasticity; `bondengine demand` |
 
 ## How it works
 
@@ -304,7 +320,7 @@ tests/           unit, QuantLib cross-checks, property-based (hypothesis), golde
 | `fiscaldata_securities_2011-12-31.json` | fiscaldata.treasury.gov | Auctions from 1979 to 2011 of the 351 notes and bonds still outstanding in 2012 |
 
 The Treasury picker and the "Treasuries outstanding" book merge the three auction files
-([instruments/universe.py](bondengine/instruments/universe.py)), so every fixed-coupon note and
+([instruments/universe.py](src/bondengine/instruments/universe.py)), so every fixed-coupon note and
 bond outstanding on any date since 2012 is there: about 260 in 2012, 310 in 2018 and 350 in 2026.
 
 Each file's SHA-256 is in [data/snapshots/manifest.json](data/snapshots/manifest.json), and a

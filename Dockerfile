@@ -6,7 +6,7 @@
 #
 #   docker run --rm yubi-bond-engine python -m pytest            # the full test suite
 #   docker run --rm yubi-bond-engine python -m bondengine --help # the command line
-#   docker run --rm -p 8501:8501 yubi-bond-engine python -m streamlit run app/Home.py \
+#   docker run --rm -p 8501:8501 yubi-bond-engine python -m streamlit run src/app/Home.py \
 #       --server.address 0.0.0.0                                 # the app, on localhost:8501
 
 # Python 3.11.9 (Debian slim), pinned by digest so every build starts from the same image.
@@ -16,6 +16,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONPATH=/app/src \
     MPLCONFIGDIR=/tmp
 
 WORKDIR /app
@@ -24,7 +25,7 @@ WORKDIR /app
 COPY requirements.lock .
 RUN pip install --no-deps -r requirements.lock
 
-# The code, the hash-checked data snapshots, the examples and the tests (see .dockerignore).
+# The code (src/), the hash-checked data snapshots, the examples and the tests (see .dockerignore).
 COPY . .
 
 # Run as an unprivileged user.

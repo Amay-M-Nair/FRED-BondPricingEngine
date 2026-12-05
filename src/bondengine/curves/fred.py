@@ -24,10 +24,10 @@ from fractions import Fraction
 from pathlib import Path
 
 from ..numeric import CONTEXT
-from ..snapshots import register, verify
+from ..snapshots import register, sha256, verify
 
 API = "https://api.stlouisfed.org/fred"
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SNAPSHOTS = ROOT / "data" / "snapshots"
 CACHE = ROOT / "data" / "cache" / "fred"
 SNAPSHOT_PREFIX = "fred_h15_"
@@ -125,17 +125,57 @@ class MarketSnapshot:
     values: dict[str, tuple[Decimal | None, ...]]  # series -> one value per date (percent)
 
     @classmethod
-    def load(cls, path: str | Path) -> "MarketSnapshot":
+    def load(cls, path: str | Path, *, registered: bool = True) -> "MarketSnapshot":
+        """Read a snapshot. A registered one must match its manifest hash; an outside file
+        (`registered=False`, e.g. data supplied for an evaluation) is only hashed, and its
+        contents are checked line by line instead.
+
+        Format: a `date` column (YYYY-MM-DD, ascending), then any of the FRED series in
+        percent (DGS1MO ... DGS30, SOFR); blank or "." is a missing value. DGS10 is required.
+        """
         path = Path(path)
-        digest = verify(path)
-        rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8"))))
-        header, body = rows[0], rows[1:]
-        if header[0] != "date":
+        digest = verify(path) if registered else sha256(path)
+        text = path.read_bytes().decode("utf-8-sig")
+        rows = [r for r in csv.reader(io.StringIO(text)) if any(c.strip() for c in r)]
+        if not rows or rows[0][0].strip().lower() != "date":
             raise MarketDataError(f"{path.name}: expected a 'date' column first")
-        dates = tuple(date.fromisoformat(r[0]) for r in body)
-        values = {s: tuple(CONTEXT.create_decimal(r[i]) if r[i] else None for r in body)
-                  for i, s in enumerate(header) if i > 0}
-        return cls(path.name, digest, dates, values)
+        header = [h.strip().upper() for h in rows[0]]
+        if "DGS10" not in header:
+            raise MarketDataError(f"{path.name}: a DGS10 (10-year) column is required")
+        unknown = [h for h in header[1:] if h not in SERIES]
+        if unknown:
+            raise MarketDataError(f"{path.name}: unknown series {unknown}; use "
+                                  f"{', '.join(SERIES)}")
+        dates, columns = [], [[] for _ in header[1:]]
+        for line, r in enumerate(rows[1:], start=2):
+            if len(r) != len(header):
+                raise MarketDataError(f"{path.name} line {line}: {len(r)} values, expected "
+                                      f"{len(header)}")
+            try:
+                day = date.fromisoformat(r[0].strip())
+            except ValueError:
+                raise MarketDataError(f"{path.name} line {line}: {r[0]!r} is not a date "
+                                      "(YYYY-MM-DD)") from None
+            if dates and day <= dates[-1]:
+                raise MarketDataError(f"{path.name} line {line}: dates must be ascending")
+            dates.append(day)
+            for col, raw in zip(columns, r[1:]):
+                raw = raw.strip()
+                if raw in ("", "."):
+                    col.append(None)
+                    continue
+                try:
+                    value = CONTEXT.create_decimal(raw)
+                except ArithmeticError:
+                    value = None
+                if value is None or not value.is_finite() or not -20 < value < 100:
+                    raise MarketDataError(f"{path.name} line {line}: {raw!r} is not a yield "
+                                          "in percent")
+                col.append(value)
+        if not dates:
+            raise MarketDataError(f"{path.name}: no data rows")
+        values = {s: tuple(c) for s, c in zip(header[1:], columns)}
+        return cls(path.name, digest, tuple(dates), values)
 
     @property
     def first_date(self) -> date:

@@ -14,9 +14,10 @@ test: build
 	docker run --rm $(IMAGE) python -m pytest
 
 app: build
-	docker run --rm -p 8501:8501 $(IMAGE) python -m streamlit run app/Home.py --server.address 0.0.0.0
+	docker run --rm -p 8501:8501 $(IMAGE) python -m streamlit run src/app/Home.py --server.address 0.0.0.0
 
 # Without Docker: install the pinned packages into the current Python 3.11 and run the demo.
 local:
 	python -m pip install --no-deps -r requirements.lock
+	python -m pip install --no-deps -e .
 	python -m bondengine demo

@@ -46,7 +46,7 @@ Edge cases tested:
 - Yields below −f, prices no yield reaches, matured or unissued bonds.
 - Malformed YAML; Excel CSVs (byte-order mark, semicolons, decimal commas), out-of-range values, duplicate IDs.
 
-QuantLib is an independent oracle in Hypothesis property tests (304 tests). Concurrent app sessions share only immutable cached results.
+QuantLib is an independent oracle in Hypothesis property tests (316 tests). Concurrent app sessions share only immutable cached results.
 
 ## 6. Empirical Benchmarks
 

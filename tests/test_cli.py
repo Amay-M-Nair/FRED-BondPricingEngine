@@ -152,6 +152,57 @@ def test_demo_runs_end_to_end_and_checks_every_invariant(capsys, tmp_path):
     assert (tmp_path / "portfolio_results.csv").exists()
 
 
+QUOTES = ("date,DGS1MO,DGS3MO,DGS6MO,DGS1,DGS2,DGS3,DGS5,DGS7,DGS10,DGS20,DGS30,SOFR\n"
+          "2027-03-01,3.90,3.95,4.00,4.00,4.05,4.10,4.20,4.30,4.45,4.80,4.75,3.85\n")
+
+
+def test_outside_market_data_file(capsys, tmp_path):
+    """Data the engine has never seen: priced as given, with its hash on stderr."""
+    quotes = tmp_path / "quotes.csv"
+    quotes.write_bytes(("﻿" + QUOTES).encode("utf-8"))  # as Excel saves it
+    code, out, err = run(capsys, "curve", "--date", "2027-03-03", "--snapshot", str(quotes),
+                         "--format", "json")
+    assert code == 0 and "not a registered snapshot" in err and "SHA-256" in err
+    data = json.loads(out)
+    assert data["quotes_date"] == "2027-03-01" and data["max_repricing_error"] <= 1e-15
+    code, out, _ = run(capsys, "spread", str(EXAMPLES / "ust_10y.yaml"), "--date", "2027-03-02",
+                       "--price", "99", "--snapshot", str(quotes), "--format", "json")
+    assert code == 0 and json.loads(out)["z_spread"] > 0
+
+
+@pytest.mark.parametrize("content, message", [
+    ("date,DGS2\n2027-03-01,4.0\n", "DGS10"),
+    ("date,DGS10,DGS99\n2027-03-01,4.0,4.1\n", "unknown series"),
+    ("date,DGS10\n2027-03-01,abc\n", "line 2"),
+    ("date,DGS10\n2027-03-02,4.0\n2027-03-01,4.1\n", "ascending"),
+    ("date,DGS10\n03/01/2027,4.0\n", "not a date"),
+])
+def test_invalid_market_data_files_are_refused(capsys, tmp_path, content, message):
+    bad = tmp_path / "bad.csv"
+    bad.write_text(content, encoding="utf-8")
+    code, out, err = run(capsys, "curve", "--date", "2027-03-03", "--snapshot", str(bad))
+    assert code == 2 and out == "" and message in err
+
+
+@pytest.mark.parametrize("argv", [
+    ["curve", "--date", "2027-01-05"],
+    ["spread", str(EXAMPLES / "ust_10y.yaml"), "--date", "2027-01-05", "--price", "99"],
+    ["portfolio", str(EXAMPLES / "portfolio.csv"), "--date", "2027-01-05"],
+    ["price", str(EXAMPLES / "frn_sofr.yaml"), "--date", "2027-01-05", "--yield", "0.45%"],
+    ["demo", "--date", "2027-01-05"],
+])
+def test_dates_after_the_market_data_are_refused(capsys, argv):
+    """Otherwise the latest quotes would be used silently, however stale."""
+    code, out, err = run(capsys, *argv)
+    assert code == 2 and out == "" and "after the market data" in err
+
+
+def test_pricing_from_a_yield_needs_no_market_data_so_any_date_works(capsys):
+    code, _, _ = run(capsys, "price", str(EXAMPLES / "ust_10y.yaml"), "--date", "2030-01-02",
+                     "--yield", "4%")
+    assert code == 0
+
+
 def test_demand_table(capsys):
     code, out, _ = run(capsys, "demand", "--format", "json")
     data = json.loads(out)

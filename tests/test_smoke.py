@@ -10,7 +10,7 @@ from bondengine.pricing.reference import YieldConvention
 
 import bondengine
 
-APP = Path(__file__).resolve().parents[1] / "app"
+APP = Path(__file__).resolve().parents[1] / "src" / "app"
 
 
 def test_version():

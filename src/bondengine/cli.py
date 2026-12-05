@@ -140,7 +140,42 @@ def _market(name: str | None):
     for p in snapshot_paths():
         if p.name == name:
             return MarketSnapshot.load(p)
-    raise CliError(f"no FRED snapshot named {name!r}; see `bondengine snapshots`")
+    path = Path(name)
+    if path.is_file():  # an outside file, e.g. data supplied for an evaluation
+        snap = MarketSnapshot.load(path, registered=False)
+        print(f"bondengine: warning: {path.name} is not a registered snapshot; using it as "
+              f"given (SHA-256 {snap.sha256[:16]}..., quotes {snap.first_date} to "
+              f"{snap.last_date})", file=sys.stderr)
+        return snap
+    raise CliError(f"no FRED snapshot named {name!r} and no such file; see "
+                   "`bondengine snapshots`")
+
+
+def _known_until(snap) -> date:
+    """The last valuation date the snapshot's data serves: the day a registered snapshot was
+    downloaded, or for an outside file up to four days after its last row (a weekend and a
+    holiday without new quotes)."""
+    from datetime import timedelta
+
+    from .curves.fred import SNAPSHOTS
+    from .snapshots import read_manifest
+
+    entry = read_manifest(SNAPSHOTS).get(snap.name)
+    if entry is not None and entry["sha256"] == snap.sha256:
+        return max(snap.last_date, date.fromisoformat(entry["fetched"]))
+    return snap.last_date + timedelta(days=4)
+
+
+def _market_on(snapshot: str | None, day: date):
+    """The market data for a valuation date, refusing a date after the data ends: the latest
+    quotes would otherwise be used silently, however stale."""
+    snap = _market(snapshot)
+    limit = _known_until(snap)
+    if day > limit:
+        raise CliError(f"--date {day} is after the market data in {snap.name} (quotes to "
+                       f"{snap.last_date}), so results would use stale quotes. Use a date up "
+                       f"to {limit}, or newer data with --snapshot FILE")
+    return snap
 
 
 # ---------------------------------------------------------------------------------------------
@@ -160,7 +195,7 @@ def cmd_price(args) -> str:
         if args.sofr is not None:
             index, index_note = args.sofr, "given"
         else:
-            fixing_day, index = _market(args.snapshot).sofr(args.date)
+            fixing_day, index = _market_on(args.snapshot, args.date).sofr(args.date)
             index_note = f"FRED fixing of {fixing_day}"
     else:
         convention = args.convention
@@ -228,7 +263,7 @@ def cmd_curve(args) -> str:
     from .curves.bootstrap import bootstrap
     from .curves.nss import fit_nss
 
-    quotes = _market(args.snapshot).curve(args.date)
+    quotes = _market_on(args.snapshot, args.date).curve(args.date)
     result = bootstrap(quotes, args.method)
     curve = result.curve
     t = np.array(quotes.times)
@@ -296,7 +331,7 @@ def cmd_spread(args) -> str:
     from .risk.keyrate import curve_risk
 
     ts = load_termsheet(args.termsheet)
-    quotes = _market(args.snapshot).curve(args.date)
+    quotes = _market_on(args.snapshot, args.date).curve(args.date)
     settle = settlement_date(ts, args.date)
     bond = curve_bond(ts, settle)
     curve = bootstrap(quotes, args.method).curve
@@ -352,7 +387,7 @@ def cmd_portfolio(args) -> str:
         raise
     except OSError as err:
         raise CliError(f"cannot read {args.file}: {err.strerror}") from None
-    quotes = _market(args.snapshot).curve(args.date)
+    quotes = _market_on(args.snapshot, args.date).curve(args.date)
     settle = get_calendar(FixedRateBook.calendar).advance(args.date, 1)
     parsed = parse_portfolio_csv(decode_text(data), settle)
     for message in parsed.skipped:
@@ -437,7 +472,7 @@ def cmd_demand(args) -> str:
 def cmd_snapshots(args) -> str:
     from .snapshots import SnapshotError, read_manifest, sha256
 
-    directory = Path(__file__).resolve().parents[1] / "data" / "snapshots"
+    directory = Path(__file__).resolve().parents[2] / "data" / "snapshots"
     files = read_manifest(directory)
     rows, bad = [], 0
     for name, entry in files.items():
@@ -467,6 +502,7 @@ def cmd_demo(args) -> int:
 
     if args.bonds < 1:
         raise CliError("--bonds must be at least 1")
+    _market_on(None, args.date)  # the demo uses the latest registered snapshot
     return run(args.date, args.bonds, args.seed, Path(args.out))
 
 
@@ -485,7 +521,10 @@ def build_parser() -> argparse.ArgumentParser:
         return p
 
     def market(p):
-        p.add_argument("--snapshot", help="FRED snapshot file name (default: the latest)")
+        p.add_argument("--snapshot", metavar="NAME_OR_FILE",
+                       help="a registered FRED snapshot's name (default: the latest), or the "
+                            "path of any CSV in the same format (date, DGS1MO..DGS30, SOFR "
+                            "in percent)")
 
     def method(p):
         p.add_argument("--method", type=_method, default=Interpolation.MONOTONE_CUBIC,

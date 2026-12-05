@@ -35,7 +35,7 @@ from bondengine.risk.sensitivity import sensitivities
 from picker import SNAPSHOTS
 from ui import load_market, market, series_colors, setup_page, sidebar
 
-REPORT = Path(__file__).resolve().parents[2] / "reports" / "benchmarks.json"
+REPORT = Path(__file__).resolve().parents[3] / "reports" / "benchmarks.json"
 SOURCES = ["Treasuries outstanding", "Random book", "Upload CSV"]
 SIZES = [1_000, 10_000, 100_000, 1_000_000]
 TABLE_ROWS = 1_000

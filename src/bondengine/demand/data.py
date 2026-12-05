@@ -26,7 +26,7 @@ from ..snapshots import register, verify
 
 API = ("https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/od/"
        "auctions_query")
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SNAPSHOTS = ROOT / "data" / "snapshots"
 SNAPSHOT_PREFIX = "fiscaldata_auctions_"
 

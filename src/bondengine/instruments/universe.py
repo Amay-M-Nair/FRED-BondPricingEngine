@@ -23,7 +23,7 @@ from pathlib import Path
 from ..snapshots import register, verify
 from .treasury import TreasuryAuction, auction_from_record, load_snapshot
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SNAPSHOTS = ROOT / "data" / "snapshots"
 HISTORY_PREFIX = "fiscaldata_securities_"
 AUCTIONS_PREFIX = "fiscaldata_auctions_"
