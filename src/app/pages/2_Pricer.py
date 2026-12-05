@@ -1,6 +1,7 @@
 """Pricer: price <-> yield, accrued interest, and price sensitivities for the chosen bond."""
 
 import sys
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -52,8 +53,17 @@ c1, c2, c3 = st.columns(3)
 override = c1.toggle("Set settlement date", key="px_override",
                      help=f"Default: trade date + {ts.settlement_days} business day(s) on the "
                           f"{ts.calendar} calendar.")
-settle = c1.date_input("Settlement date", value=default_settle, disabled=not override,
-                       key=f"px_settle_{ts.id}") if override else default_settle
+# A settlement date must fall within the bond's life (from the trade date and the dated date,
+# before maturity): the input offers only those days.
+earliest = max(trade, ts.dated_date)
+latest = ts.maturity_date - timedelta(days=1)
+settle = default_settle
+if override and earliest > latest:
+    c1.caption("No settlement date is possible: the bond matures before it could settle.")
+elif override:
+    settle = c1.date_input("Settlement date", value=min(max(default_settle, earliest), latest),
+                           min_value=earliest, max_value=latest, key=f"px_settle_{ts.id}",
+                           help=f"From {earliest:%d %b %Y} to {latest:%d %b %Y}.")
 c1.caption(f"Trade date {trade:%d %b %Y} → settles {settle:%d %b %Y}")
 
 if floating:

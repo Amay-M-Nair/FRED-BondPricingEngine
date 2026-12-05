@@ -11,12 +11,12 @@ Price bonds deterministically (same inputs, same bytes), exactly (no float drift
 ## 2. Solution Approach with Use Case
 
 1. Describe a bond in a YAML term sheet, or pick one of the 350 real Treasuries outstanding on a date.
-2. The engine builds the schedule (stubs, end-of-month, business days), accrued interest and cash flows.
+2. The engine builds the schedule (stubs, end-of-month, business days) and cash flows.
 3. Price ↔ yield in four conventions, with duration, convexity, DV01 and elasticity.
 4. FRED par yields are bootstrapped into a curve, giving Z-, G- and I-spreads and key-rate durations.
 5. Batch-price a CSV book of any size; estimate demand elasticity from 1,144 Treasury auctions.
 
-**Trade-off:** two engines. A 34-digit `Decimal` engine is the reference; a NumPy engine is 20,000× faster and must agree with it to 1e-13.
+**Trade-off:** two engines. A 34-digit `Decimal` engine is the reference; a NumPy engine is 21,000× faster and must agree to 1e-13.
 
 ## 3. User Interface
 
@@ -46,20 +46,20 @@ Edge cases tested:
 - Yields below −f, prices no yield reaches, matured or unissued bonds.
 - Malformed YAML; Excel CSVs (byte-order mark, semicolons, decimal commas), out-of-range values, duplicate IDs.
 
-QuantLib is an independent oracle in Hypothesis property tests (316 tests). Concurrent app sessions share only immutable cached results.
+QuantLib is an independent oracle in Hypothesis property tests (317 tests). Concurrent app sessions share only immutable cached results.
 
 ## 6. Empirical Benchmarks
 
-12th-gen i7-12650H laptop, Python 3.11.9, NumPy 2.4.6, one process. Random books with seed 2026.
+i7-12650H laptop, Python 3.11.9, NumPy 2.4.6, one process, random books (seed 2026). After a warm-up, 5 timed runs: median and min–max (a 94% distribution-free interval).
 
-| 1,000,000 bonds | Bonds/s |
-|---|---:|
-| Price from yield | 1,132,446 |
-| Price + full risk | 660,835 |
-| Yield from price | 119,141 |
-| End to end (build, curve, yield, risk, Z) | 51,818 |
+| 1,000,000 bonds | Bonds/s | Range |
+|---|---:|---:|
+| Price from yield | 1,183,728 | 1.14–1.25M |
+| Price + full risk | 664,555 | 635–741k |
+| Yield from price | 120,578 | 110–124k |
+| End to end (build, curve, yield, risk, Z) | 49,573 | 47–53k |
 
-The exact engine prices 55 bonds/s, so the batch engine is 20,480× faster at 1e-13 agreement. Laptop runs vary up to about 2.5× with thermal state (`reports/benchmarks.md`).
+Per bond inside a chunk: 14 µs p50, 171 µs p99. A lone bond: 1.4 ms p50 (batch) vs 18 ms (exact engine, 56 bonds/s). Batching is 21,000× faster at 1e-13 agreement (`reports/benchmarks.md`).
 
 ## 7. Trade-Offs & Scalability Limits
 
@@ -84,4 +84,4 @@ The exact engine prices 55 bonds/s, so the batch engine is 20,480× faster at 1e
 - *Flaw:* the AI's unconstrained fit gave a −1.3% long-run rate offset by a 20% hump term, while still fitting within 3 bp.
 - *Fix:* bounds that keep β0 ≥ 0 and the humps' decay times apart. Fit error rose 0.2 bp; the parameters are tested on real dates.
 
-**Flawed output 3: wrong performance claim.** The AI quoted about 20 s for a 1M-bond book; measured in the app it took 63 s. The full results table and CSV were rebuilt on every click; now they are built lazily (20 s, then 0.1 s per click).
+**Flawed output 3: wrong performance claim.** The AI quoted 20 s for a 1M-bond book; the app took 63 s, rebuilding the full table and CSV on every click. Now lazy: 20 s, then 0.1 s per click.

@@ -93,6 +93,17 @@ def _frn(at):
     at.button[0].click().run()
 
 
+def test_pricer_settlement_date_stays_within_the_bond_life():
+    at = _page("2_Pricer.py").run()
+    at.toggle(key="px_override").set_value(True).run()
+    _ok(at)
+    box = next(d for d in at.date_input if d.key and d.key.startswith("px_settle_"))
+    assert box.min == date(2026, 12, 4)  # the trade date
+    assert box.max < date(2036, 11, 15)  # before maturity
+    box.set_value(box.max).run()
+    _ok(at)  # the last day before maturity still prices
+
+
 def test_pricer_frn_takes_sofr_from_fred():
     at = _page("2_Pricer.py").run()
     _frn(at)
@@ -200,5 +211,9 @@ def test_demand_page_runs_and_explores_a_tenor():
     at.run()
     _ok(at)
     assert int(at.metric[0].value.replace(",", "")) < 400  # only auctions held by then
+    at.selectbox(key="de_tenor").set_value("20-Year").run()  # none before May 2020
+    _ok(at)
+    assert any("20-Year" in i.value for i in at.info)
+    assert any("Supply shift" in m.value for m in at.markdown)  # later tabs still render
     at.selectbox(key="de_tenor").set_value("2-Year").run()
     _ok(at)

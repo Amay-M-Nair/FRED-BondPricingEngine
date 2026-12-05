@@ -36,7 +36,7 @@ python -m bondengine demo --bonds 1000000 --seed 7`. The report goes to `out/dem
 
 | Also in the container | Command |
 |---|---|
-| Full test suite (316 tests, about 3–4 minutes) | `docker run --rm yubi-bond-engine python -m pytest` |
+| Full test suite (317 tests, about 3–4 minutes) | `docker run --rm yubi-bond-engine python -m pytest` |
 | Command line | `docker run --rm yubi-bond-engine python -m bondengine --help` |
 | The app, on http://localhost:8501 | `docker run --rm -p 8501:8501 yubi-bond-engine python -m streamlit run src/app/Home.py --server.address 0.0.0.0` |
 
@@ -53,7 +53,7 @@ its direct dependencies, and the base image is pinned by digest. Without Docker,
 | Independent oracle | Calendars (every day 1980 to 2100), day counts, schedules, prices, durations, convexity, curves and Z-spreads match QuantLib on random inputs. | `tests/test_*.py` (QuantLib is a test-only dependency) |
 | Curves | The bootstrap reprices every FRED quote to within 1e-15, on 120 dates from 2012 to 2026, for three interpolations. | [tests/test_curves.py](tests/test_curves.py) |
 | Fast vs exact engine | Batch prices agree with the 34-digit `Decimal` engine to about 1e-13 per 100 and yields to 1e-12, on 10,000 random bonds. The plan's targets were 1e-10 and 1e-8. | [tests/test_batch.py](tests/test_batch.py) |
-| Throughput | At 1,000,000 bonds on one laptop core: 1.1 million prices, 660,000 full risk and 120,000 yields a second. That is about 20,000 times the exact engine. | [reports/benchmarks.md](reports/benchmarks.md) |
+| Throughput | At 1,000,000 bonds on one laptop core (median of 5 runs, coefficient of variation 4–6%): 1.18 million prices, 665,000 full risk and 121,000 yields a second, about 21,000 times the exact engine. A bond inside a chunk costs 14 µs (p50) to 171 µs (p99) for price, risk, yield and Z-spread. | [reports/benchmarks.md](reports/benchmarks.md) |
 | Demand elasticity | Demand at Treasury auctions grows about 15.5% per basis point of yield: 21% for 2-year notes, 12% for 30-year bonds, with 95% confidence intervals. | [tests/test_demand.py](tests/test_demand.py) |
 | Determinism | Output is byte-identical across runs and processes. Data comes from hash-checked snapshots, and the valuation date is always an input. | [tests/test_cli.py](tests/test_cli.py) |
 

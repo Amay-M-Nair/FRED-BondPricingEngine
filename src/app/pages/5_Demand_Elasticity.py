@@ -176,41 +176,46 @@ with tab_drivers:
 with tab_explore:
     tenor = st.selectbox("Tenor", TENORS, index=TENORS.index("10-Year"), key="de_tenor")
     sub = df[df["tenor"] == tenor].sort_values("auction_date")
-    for column, title, y_title, fmt in (
-            ("semi_elasticity_pct_per_bp", "Demand per basis point of yield, auction by auction",
-             "% per bp", ".1f"),
-            ("bid_to_cover", "Bid-to-cover ratio (public bids)", "Ratio", ".2f")):
-        fig = go.Figure(go.Scatter(
-            x=sub["auction_date"], y=sub[column], mode="markers",
-            marker=dict(size=8, color=colors[0], line=dict(width=1, color="white"),
-                        symbol=np.where(sub["reopening"], "circle-open", "circle")),
-            customdata=sub[["cusip"]].assign(r=np.where(sub["reopening"], "reopening",
-                                                        "new issue")).to_numpy(),
-            hovertemplate="%{x|%d %b %Y}: %{y:" + fmt + "}<br>%{customdata[0]} "
-                          "(%{customdata[1]})<extra></extra>"))
-        fig.update_layout(height=260, margin=dict(t=40, b=10, l=10, r=10), yaxis_title=y_title,
-                          title=dict(text=f"{tenor}: {title}", font_size=14))
-        st.plotly_chart(fig, width="stretch")
-    st.caption("Filled: new issues; open: reopenings. Bid-to-cover is Treasury's: public bids "
-               "over the amount sold to the public (the Federal Reserve's rollovers excluded).")
-    st.dataframe(pd.DataFrame({
-        "Auction": sub["auction_date"], "CUSIP": sub["cusip"], "Reopening": sub["reopening"],
-        "Offered ($bn)": sub["offering_bn"], "Bid ($bn)": sub["tendered_bn"],
-        "Bid-to-cover": sub["bid_to_cover"], "High yield (%)": sub["high_yield"] * 100,
-        "Median yield (%)": sub["median_yield"] * 100,
-        "Price elasticity": sub["elasticity"], "% per bp": sub["semi_elasticity_pct_per_bp"],
-        "Indirect share (%)": sub["indirect_share"] * 100,
-        "Volatility (bp/day)": sub["volatility_bp"]}).iloc[::-1],
-        hide_index=True, width="stretch", height=360, column_config={
-            "Offered ($bn)": st.column_config.NumberColumn(format="%.1f"),
-            "Bid ($bn)": st.column_config.NumberColumn(format="%.1f"),
-            "Bid-to-cover": st.column_config.NumberColumn(format="%.2f"),
-            "High yield (%)": st.column_config.NumberColumn(format="%.3f"),
-            "Median yield (%)": st.column_config.NumberColumn(format="%.3f"),
-            "Price elasticity": st.column_config.NumberColumn(format="%.0f"),
-            "% per bp": st.column_config.NumberColumn(format="%.1f"),
-            "Indirect share (%)": st.column_config.NumberColumn(format="%.1f"),
-            "Volatility (bp/day)": st.column_config.NumberColumn(format="%.1f")})
+    if sub.empty:
+        st.info(f"No {tenor} auctions were held between 2012 and {valuation_date:%d %b %Y}"
+                + (" (Treasury brought the 20-year bond back in May 2020)."
+                   if tenor == "20-Year" else ".") + " Pick a later valuation date.")
+    else:
+        for column, title, y_title, fmt in (
+                ("semi_elasticity_pct_per_bp", "Demand per basis point of yield, auction by auction",
+                 "% per bp", ".1f"),
+                ("bid_to_cover", "Bid-to-cover ratio (public bids)", "Ratio", ".2f")):
+            fig = go.Figure(go.Scatter(
+                x=sub["auction_date"], y=sub[column], mode="markers",
+                marker=dict(size=8, color=colors[0], line=dict(width=1, color="white"),
+                            symbol=np.where(sub["reopening"], "circle-open", "circle")),
+                customdata=sub[["cusip"]].assign(r=np.where(sub["reopening"], "reopening",
+                                                            "new issue")).to_numpy(),
+                hovertemplate="%{x|%d %b %Y}: %{y:" + fmt + "}<br>%{customdata[0]} "
+                              "(%{customdata[1]})<extra></extra>"))
+            fig.update_layout(height=260, margin=dict(t=40, b=10, l=10, r=10), yaxis_title=y_title,
+                              title=dict(text=f"{tenor}: {title}", font_size=14))
+            st.plotly_chart(fig, width="stretch")
+        st.caption("Filled: new issues; open: reopenings. Bid-to-cover is Treasury's: public bids "
+                   "over the amount sold to the public (the Federal Reserve's rollovers excluded).")
+        st.dataframe(pd.DataFrame({
+            "Auction": sub["auction_date"], "CUSIP": sub["cusip"], "Reopening": sub["reopening"],
+            "Offered ($bn)": sub["offering_bn"], "Bid ($bn)": sub["tendered_bn"],
+            "Bid-to-cover": sub["bid_to_cover"], "High yield (%)": sub["high_yield"] * 100,
+            "Median yield (%)": sub["median_yield"] * 100,
+            "Price elasticity": sub["elasticity"], "% per bp": sub["semi_elasticity_pct_per_bp"],
+            "Indirect share (%)": sub["indirect_share"] * 100,
+            "Volatility (bp/day)": sub["volatility_bp"]}).iloc[::-1],
+            hide_index=True, width="stretch", height=360, column_config={
+                "Offered ($bn)": st.column_config.NumberColumn(format="%.1f"),
+                "Bid ($bn)": st.column_config.NumberColumn(format="%.1f"),
+                "Bid-to-cover": st.column_config.NumberColumn(format="%.2f"),
+                "High yield (%)": st.column_config.NumberColumn(format="%.3f"),
+                "Median yield (%)": st.column_config.NumberColumn(format="%.3f"),
+                "Price elasticity": st.column_config.NumberColumn(format="%.0f"),
+                "% per bp": st.column_config.NumberColumn(format="%.1f"),
+                "Indirect share (%)": st.column_config.NumberColumn(format="%.1f"),
+                "Volatility (bp/day)": st.column_config.NumberColumn(format="%.1f")})
 
 # ---------------------------------------------------------------------------------------------
 with tab_market:
