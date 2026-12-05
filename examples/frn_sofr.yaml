@@ -1,0 +1,16 @@
+# A SOFR floating-rate note: quarterly, ACT/360, 45 bp over SOFR. Priced by discount margin;
+# the CLI projects the coupons with FRED's SOFR fixing unless --sofr is given.
+id: FRN-SOFR-2029
+type: frn
+description: SOFR + 45 bp floating-rate notes due 15 Jun 2029
+floating:
+  index: SOFR
+  spread_bp: 45
+dated_date: 2025-06-15
+maturity_date: 2029-06-15
+frequency: quarterly
+day_count: ACT/360
+calendar: US Government Bond
+accrual_adjustment: Modified Following
+payment_adjustment: Modified Following
+settlement_days: 2

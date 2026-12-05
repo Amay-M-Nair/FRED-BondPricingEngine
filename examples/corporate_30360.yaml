@@ -1,0 +1,14 @@
+# A corporate bond: 30/360, an explicit short first coupon, NYSE calendar, T+2 settlement.
+id: CORP-5.25-2033
+type: fixed
+description: 5.25% senior notes due 1 Mar 2033
+coupon_rate: 5.25%
+dated_date: 2025-10-14
+first_coupon_date: 2026-03-01
+maturity_date: 2033-03-01
+frequency: semiannual
+day_count: 30/360 Bond Basis
+calendar: NYSE
+accrual_adjustment: Unadjusted
+payment_adjustment: Following
+settlement_days: 2

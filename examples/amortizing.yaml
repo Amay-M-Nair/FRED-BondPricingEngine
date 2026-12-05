@@ -1,0 +1,15 @@
+# A sinking-fund bond: a quarter of the principal repaid on each of three coupon dates.
+id: SINK-6.00-2035
+type: amortizing
+description: 6% sinking-fund bonds due 1 Jul 2035
+coupon_rate: 6%
+dated_date: 2025-07-01
+maturity_date: 2035-07-01
+frequency: semiannual
+day_count: 30/360 Bond Basis
+calendar: NYSE
+settlement_days: 2
+amortization:
+  - {date: 2029-07-01, amount: 25}
+  - {date: 2031-07-01, amount: 25}
+  - {date: 2033-07-01, amount: 25}

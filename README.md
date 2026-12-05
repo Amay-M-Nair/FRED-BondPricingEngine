@@ -1,218 +1,265 @@
 # FRED Bond Pricing Engine
 
-A deterministic, high-precision, high-throughput bond pricing engine in Python, with a Streamlit UI.
+A deterministic, high-precision, high-throughput bond pricing engine in Python, with a
+command-line interface and a Streamlit app.
 
-It handles market data from FRED, real term-sheet conventions, day-count fractions, cash-flow
-schedules, price sensitivities (duration, convexity, DV01, price elasticity) and an empirical model of
-demand elasticity from US Treasury auctions.
+It prices bonds from real term-sheet conventions (calendars, business-day rules, eight day
+counts, stubs, ex-coupon periods), builds Treasury curves from FRED market data, measures price
+sensitivity (duration, convexity, DV01, key rates, price elasticity), prices a million bonds in
+seconds, and estimates the price elasticity of demand at US Treasury auctions.
 
-## Status
+![Market Data & Curves page](docs/screenshots/04_market_data.png)
 
-Built in phases; see [docs/project_plan.md](docs/project_plan.md).
+## Results
 
-| Phase | Scope | Status |
+| What | Result | Checked by |
 |---|---|---|
-| 0 | Setup, test harness, Streamlit shell | Done |
-| 1 | Conventions & cash flows | Done |
-| 2 | Exact pricing & sensitivities | Done |
-| 3 | Market data (FRED) & curves | Done |
-| 4 | High-throughput batch engine | Done |
-| 5 | Demand elasticity | Done |
-| 6 | CLI, results, polish | Planned |
+| Real Treasuries | The published prices of all 1,144 note and bond auctions since 2012 are reproduced to all six decimals. | [tests/test_demand.py](tests/test_demand.py), [tests/test_pricing.py](tests/test_pricing.py) |
+| Independent oracle | Calendars (every day 1980 to 2100), day counts, schedules, prices, durations, convexity, curves and Z-spreads match QuantLib on random inputs. | `tests/test_*.py` (QuantLib is a test-only dependency) |
+| Curves | The bootstrap reprices every FRED quote to within 1e-15, on 120 dates from 2012 to 2026, for three interpolations. | [tests/test_curves.py](tests/test_curves.py) |
+| Fast vs exact engine | Batch prices agree with the 34-digit `Decimal` engine to about 1e-13 per 100 and yields to 1e-12, on 10,000 random bonds. The plan's targets were 1e-10 and 1e-8. | [tests/test_batch.py](tests/test_batch.py) |
+| Throughput | At 1,000,000 bonds on one laptop core: 1.1 million prices, 660,000 full risk and 120,000 yields a second. That is about 20,000 times the exact engine. | [reports/benchmarks.md](reports/benchmarks.md) |
+| Demand elasticity | Demand at Treasury auctions grows about 15.5% per basis point of yield: 21% for 2-year notes, 12% for 30-year bonds, with 95% confidence intervals. | [tests/test_demand.py](tests/test_demand.py) |
+| Determinism | Output is byte-identical across runs and processes. Data comes from hash-checked snapshots, and the valuation date is always an input. | [tests/test_cli.py](tests/test_cli.py) |
 
-## Requirements coverage
-
-Where each part of the brief is built, and where to check it in the app. Paths are filled in as each
-phase lands; "Status" is updated with it.
-
-| Requirement | Phase | Code | Where to review it in the app | Status |
-|---|---|---|---|---|
-| Deterministic | All | Explicit valuation date ([app/ui.py](app/ui.py)), exact `Fraction` year fractions and a fixed 34-digit `Decimal` context ([bondengine/numeric.py](bondengine/numeric.py)); market data only from dated snapshots whose SHA-256 is checked on every load ([bondengine/snapshots.py](bondengine/snapshots.py), [data/snapshots/manifest.json](data/snapshots/manifest.json)); fixed, start-free curve algorithms | Sidebar valuation date and snapshot (with its hash); byte-identical-output tests for prices, curves and risk; batch results bit-identical whatever the chunking or order of the book | In progress |
-| High-throughput | 4 | [batch/vectorised.py](bondengine/batch/vectorised.py) (kernels), [batch/build.py](bondengine/batch/build.py) (NumPy cash-flow generation), [batch/portfolio.py](bondengine/batch/portfolio.py) (chunked books, key rates); [benchmarks/run.py](benchmarks/run.py) → [reports/benchmarks.md](reports/benchmarks.md) | Portfolio & Performance: price a book (Treasuries, up to 1M random bonds, or a CSV), portfolio key rates, live check against the exact engine, benchmark charts | Done |
-| Bond pricing | 2, 4 | [pricing/reference.py](bondengine/pricing/reference.py) (exact `Decimal`, reproduces all 500 TreasuryDirect auction prices in the snapshot); [pricing/spreads.py](bondengine/pricing/spreads.py) (curve pricing, Z-, G- and I-spreads; Z-spread checked against QuantLib); [batch/](bondengine/batch/) (agrees with the exact engine to about 1e-13 in price) | Pricer: price ↔ yield, clean/dirty/accrued, four yield conventions; Market Data & Curves: bond spreads; Portfolio & Performance: whole books | Done |
-| Market data | 3 | [curves/fred.py](bondengine/curves/fred.py) (FRED Treasury CMT and SOFR, cached, hashed snapshot), [bootstrap.py](bondengine/curves/bootstrap.py), [interp.py](bondengine/curves/interp.py), [nss.py](bondengine/curves/nss.py) | Market Data & Curves: quotes, par/zero/forward curves, interpolation vs NSS, history; Pricer: FRN index from SOFR | Done |
-| Complex term-sheet conventions | 1 | [instruments/termsheet.py](bondengine/instruments/termsheet.py), [conventions/calendars.py](bondengine/conventions/calendars.py), [conventions/adjust.py](bondengine/conventions/adjust.py) | Term Sheet & Cash Flows: build one with the form, or upload and edit YAML | Done |
-| Day-count fractions | 1 | [conventions/daycount.py](bondengine/conventions/daycount.py) (8 methods, exact fractions, checked against QuantLib) | Term Sheet & Cash Flows: Day-count comparison tab; Home: coverage table | Done |
-| Cash-flow schedules | 1 | [schedule.py](bondengine/schedule.py), [cashflows.py](bondengine/cashflows.py) (checked against QuantLib `Schedule` and `FixedRateBond`) | Term Sheet & Cash Flows: cash-flow table and chart, Schedule & adjustments tab | Done |
-| Price elasticity (price sensitivity) | 2, 3 | [risk/sensitivity.py](bondengine/risk/sensitivity.py): price elasticity w.r.t. (1+y/f) (= −Macaulay duration in periods), modified duration, convexity, DV01, analytic and finite-difference; [risk/keyrate.py](bondengine/risk/keyrate.py): key-rate durations, effective duration and convexity, twist duration | Pricer: risk measures, analytic vs finite difference, price-yield curve; Market Data & Curves: key-rate durations | Done |
-| Price elasticity of demand (market demand) | 5 | [demand/data.py](bondengine/demand/data.py) (1,144 auctions from fiscaldata.treasury.gov, hashed snapshot), [demand/model.py](bondengine/demand/model.py) (bid-schedule elasticities, drivers, market-based estimates, robust OLS) | Demand Elasticity: elasticity by tenor with 95% confidence intervals, what moves it, auction explorer, market-based estimates and caveats | Done |
-
-## Design
-
-- **Deterministic**: the valuation date is always an explicit input; fixed `Decimal` context; market
-  data comes from dated, hashed snapshots.
-- **Two engines, one truth**: an exact `Decimal` reference engine, and a vectorised NumPy engine for
-  throughput that is tested against it.
-- **External oracle**: QuantLib (test-only) cross-checks conventions, prices and yields.
-
-## What's built so far
-
-**Phase 1: conventions and cash flows**
-
-- **Calendars**: US Government Bond (SIFMA), NYSE and weekends-only. They match QuantLib on every
-  day from 1980 to 2100.
-- **Business-day rules**: Following, Modified Following, Preceding and Unadjusted.
-- **Day counts**: 30/360 Bond Basis, 30E/360, 30E/360 ISDA, ACT/360, ACT/365F, ACT/365L,
-  ACT/ACT ICMA (with stub periods split into notional coupon periods) and ACT/ACT ISDA. Every
-  fraction is exact.
-- **Schedules**: generated backward or forward, with short or long stubs at either end, explicit
-  first and penultimate coupon dates, and the end-of-month rule.
-- **Term sheets**: YAML with validation that reports every problem at once. Supported types are
-  fixed, zero-coupon, amortizing and SOFR floating-rate notes.
-- **Cash-flow tables**: exact amounts, payment and ex-coupon dates, and exact CSV export.
-
-**Phase 2: exact pricing and sensitivities**
-
-- **Pricer** ([pricing/reference.py](bondengine/pricing/reference.py)): accrued interest
-  (negative during an ex-coupon period), clean and dirty price from yield, and yield from price.
-  Yield is solved by Newton's method kept inside a bracket, with bisection as fallback. All
-  arithmetic is 34-digit `Decimal`.
-- **Yield conventions**:
-  - *Street*: compounded, with simple interest in the final period.
-  - *Treasury*: simple interest for the partial period, the US Treasury auction formula.
-  - *True*: actual payment dates.
-  - *Compounded*: ICMA.
-- **Instruments**: fixed-rate, zero-coupon (semiannual compounding), amortizing (priced per 100
-  outstanding), and floating-rate notes by discount margin over an assumed flat SOFR.
-- **Sensitivities** ([risk/sensitivity.py](bondengine/risk/sensitivity.py)): modified and
-  Macaulay duration, convexity, DV01 and price elasticity. Each is computed analytically and by
-  finite differences.
-- **Real Treasuries** ([instruments/treasury.py](bondengine/instruments/treasury.py)): 500
-  note and bond auctions from TreasuryDirect, 2012 to 2026, more than 200 of them reopenings. The
-  snapshot is [data/snapshots/](data/snapshots/). At each published high yield the pricer
-  reproduces the published price to all six decimals, accrued interest to Treasury's rounding,
-  and the yield back from the price.
-
-**Phase 3: market data and curves**
-
-- **FRED snapshot** ([curves/fred.py](bondengine/curves/fred.py)): the 11 Treasury
-  constant-maturity par yields (1 month to 30 years) and SOFR, daily from 2012 to 2026, in one
-  dated CSV. Its SHA-256, and the TreasuryDirect snapshot's, are in
-  [data/snapshots/manifest.json](data/snapshots/manifest.json), and every loader refuses a file
-  that does not match. Raw API responses are cached locally; the API key is read from `.env`
-  and never written anywhere. A valuation date uses the latest quotes on or before it.
-- **Bootstrap** ([curves/bootstrap.py](bondengine/curves/bootstrap.py)): each quote is a
-  notional par Treasury (semiannual coupons; simple interest up to six months). The zero curve
-  reprices every quote to within 1e-15 of par, tested on 120 dates from 2012 to 2026.
-- **Interpolation** ([curves/interp.py](bondengine/curves/interp.py)): linear zero,
-  log-linear discount (flat forwards) and monotone cubic (PCHIP). The first two match
-  QuantLib's `ZeroCurve` and `DiscountCurve` to 1e-14, and the cubic matches SciPy's PCHIP.
-  The interpolation is part of the bootstrap: node by node for the local methods, a global
-  Newton solve for the cubic.
-- **Nelson–Siegel–Svensson** ([curves/nss.py](bondengine/curves/nss.py)): fitted to the par
-  quotes from a fixed grid of starts, so it is deterministic. It recovers a known curve to
-  1e-4 bp and fits real curves to a few basis points RMSE.
-- **Spreads** ([pricing/spreads.py](bondengine/pricing/spreads.py)): curve price, Z-spread
-  (matches QuantLib's `zSpread` on random bonds), G-spread over the interpolated Treasury par
-  yield, and I-spread over swap rates you enter (FRED publishes none).
-- **Curve risk** ([risk/keyrate.py](bondengine/risk/keyrate.py)): key-rate durations (each
-  quote bumped 1 bp, curve rebootstrapped, Z-spread held), effective duration and convexity,
-  and a 2s10s twist duration. For the local interpolations the key-rate durations add up to
-  the effective duration.
-
-The curve layer uses float64, not `Decimal`: its inputs are quoted to 0.01%, twelve orders of
-magnitude coarser than float64 precision. Its algorithms take no random starts, so results are
-still identical run to run.
-
-**Phase 4: high-throughput batch engine**
-
-- **Tensors** ([batch/tensor.py](bondengine/batch/tensor.py)): a book is a padded
-  (bonds x flows) array of cash flows, each discounted by (1 + s y)^-1 (1 + y/f)^-e. That one
-  form covers Street, Treasury, True and Compounded yields, and fixed-rate, zero-coupon and
-  amortizing bonds. The simple-interest factor s is the same for every flow of a bond, so a
-  full price-and-risk pass needs one exponential per cash flow.
-- **Two builders**: `from_setups` copies the exact engine's setups, so it covers anything
-  that engine prices, including stubs, 30/360 and ex-coupon periods.
-  [build.py](bondengine/batch/build.py) generates tensors directly with NumPy date arithmetic
-  for fixed-rate bullets on ACT/ACT ICMA, with the end-of-month rule, short first coupons and
-  business-day payment rolls. That is how a million bonds are built in seconds. The tests
-  check the two builders agree.
-- **Kernels** ([batch/vectorised.py](bondengine/batch/vectorised.py)): price, full risk
-  (modified and Macaulay duration, convexity, DV01, elasticity), yield from price, price on a
-  curve, and Z-spread. Yields and Z-spreads use Newton's method on every bond at once, each
-  kept inside its own bracket with bisection as a fallback. Curve discount factors come from a
-  table with one entry per day.
-- **Books** ([batch/portfolio.py](bondengine/batch/portfolio.py)): bonds are processed in
-  chunks sorted by number of flows, which keeps padding low and memory bounded. Each bond is
-  priced from its clean price, its yield, or the curve. The module also gives market-value
-  summaries, portfolio key-rate durations (22 bumped curves shared by the whole book), a CSV
-  reader, and a book of every outstanding Treasury.
-- **Agreement with the exact engine** ([tests/test_batch.py](tests/test_batch.py)), on random
-  books in all four conventions (the plan's targets were 1e-10 and 1e-8):
-  - prices to about 1e-13 per 100
-  - yields to 1e-15
-  - durations, convexity, DV01 and elasticity to 1e-11 relative
-  - curve prices and Z-spreads to 1e-11 and 1e-13
-- **Determinism**: every row is summed left to right in a fixed order, so a bond's numbers are
-  bit-identical whatever chunk size or ordering the book is priced with.
-- **Throughput** ([reports/benchmarks.md](reports/benchmarks.md)), on a laptop i7-12650H with
-  one process and 1,000,000 random bonds:
-
-  | Operation | Bonds per second |
-  |---|---|
-  | Price from yield | 1.1 million |
-  | Price + full risk | 660,000 |
-  | Price on curve | 1.6 million |
-  | Yield from price | 120,000 |
-  | Z-spread | 100,000 |
-  | End to end (build, curve price, yield, risk, Z-spread) | 52,000 |
-
-  The exact `Decimal` engine managed 55 prices and 11 yields a second in the same run.
-
-**Phase 5: price elasticity of demand at Treasury auctions**
-
-- **Data** ([demand/data.py](bondengine/demand/data.py)): every completed auction of a
-  fixed-coupon nominal note or bond since 2012, 1,144 in all (2- to 30-year, new issues and
-  reopenings), from fiscaldata.treasury.gov in a hash-checked snapshot. Each record has the
-  amounts offered, bid and accepted, the bidder groups, and the high, median and low yields.
-  Demand is measured net of the Federal Reserve's own rollovers (SOMA), as in Treasury's
-  bid-to-cover ratio, which the data reproduces exactly.
-- **Engine check:** the pricer reproduces the published price of all 1,144 auctions to all
-  six decimals.
-- **Bid-schedule elasticity** ([demand/model.py](bondengine/demand/model.py)), the primary
-  estimate:
-  - Half of each auction's accepted amount was bid at or below the median yield, and all of
-    it at or below the high yield. That gives two points on the auction's own demand
-    schedule, so its slope comes from published results with no market proxy.
-  - In yield terms, demand grows by about 21% per basis point for 2-year notes, falling to
-    about 12% for 30-year bonds (pooled: 15.5%).
-  - As a price elasticity (d ln Q / d ln P) that is about −1,090 for 2-year notes and −66
-    for 30-year bonds (pooled −262), each with a 95% confidence interval. The gap is mostly
-    mechanical: a basis point moves a short note's price much less.
-- **What moves it** (robust regression with tenor and year effects):
-
-  | Change | Demand's sensitivity to yield |
-  |---|---|
-  | +1 bp of daily volatility | −4.4% |
-  | 10% larger auction | −2.6% |
-  | +1 percentage point of rates | −5.1% |
-  | Reopening (vs new issue) | +6.5% |
-
-  These are associations, not causes.
-- **Against the market**, the plan's original design: auction prices relative to the FRED
-  curve of the previous day.
-  - The naive regression has a positive slope: simultaneity, because strong demand raises
-    both bids and price.
-  - The supply-shift estimate is not distinguishable from zero for most tenors.
-  - The reason is shown on the page: the auction-minus-market gap varies about as much as a
-    day's yield move (4.4 bp against 4.3 bp), which swamps true auction concessions. A clean
-    test would need intraday when-issued yields, which are not free.
-
-Tests compare the engine with QuantLib on random inputs (calendars, adjustment, day counts,
-schedules, whole fixed-rate bonds, and prices, durations and convexity), plus hand-worked
-ISDA examples and byte-identical-output checks.
-Where the engine deliberately differs from QuantLib, the docstring in
-[schedule.py](bondengine/schedule.py) and the tests explain why.
-
-## Setup
+## Quick start
 
 ```powershell
 py -3.11 -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev,app]"
-copy .env.example .env   # then add your FRED API key
+.venv\Scripts\bondengine price examples/ust_10y.yaml --date 2026-12-04 --price 98-24+
 ```
 
-To rebuild the market data snapshots (needs `FRED_API_KEY` in `.env`):
+```text
+Bond                   91282CRX1  5% 10-Year Treasury Note due 15 Nov 2036
+Trade date             2026-12-04
+Settlement             2026-12-07
+Yield (Street)         5.1598695820%
+Clean price            98.7656250000
+Dirty price            99.0694924033
+Accrued interest       0.3038674033  (22 days)
+Modified duration      7.7147349609
+Convexity              72.3874770817
+DV01 (per 100)         0.076429487660
+Macaulay duration (y)  7.9137700922
+Price elasticity       -15.8275401844
+```
+
+The data snapshots are in the repository, so nothing needs a network connection or an API key.
+A FRED key (in `.env`, copied from `.env.example`) is needed only to rebuild a snapshot.
+
+To start the app:
+
+```powershell
+.venv\Scripts\python -m streamlit run app/Home.py
+```
+
+## Command line
+
+`bondengine <command>` (or `python -m bondengine`). Every command takes `--format json` for
+other programs, with exact decimals as strings. Invalid input exits with status 2 and a message.
+
+| Command | What it does |
+|---|---|
+| `price TERMSHEET --date D (--yield Y \| --price P)` | Price from yield, or yield from price (decimal or 32nds such as `99-16+`). Prints accrued interest, durations, convexity, DV01 and elasticity. `--convention` picks street, treasury, true or compounded. An FRN takes SOFR from FRED unless `--sofr` is given. |
+| `cashflows TERMSHEET [--format csv]` | The schedule with exact year fractions and amounts. |
+| `curve --date D [--method M]` | The bootstrapped Treasury curve (par, zero, discount and forward at each tenor) and the NSS fit. |
+| `spread TERMSHEET --date D --price P [--swaps 2Y=4.1,10Y=4.6]` | Z-, G- and I-spreads, effective duration and convexity, twist and key-rate durations. |
+| `portfolio FILE.csv --date D [--out results.csv] [--key-rates]` | Batch-price a portfolio on the curve: per-bond results and portfolio totals. |
+| `demand` | Elasticity of demand at Treasury auctions, by tenor, and what moves it. |
+| `snapshots` | List the data snapshots and verify their SHA-256 hashes. |
+
+[examples/](examples/) has term sheets for the Treasury note above, a 30/360 corporate bond
+with a short first coupon, a zero-coupon STRIP, a SOFR floating-rate note and a sinking-fund
+bond, plus a portfolio CSV.
+
+## The app
+
+| Page | What you can do |
+|---|---|
+| **Home** | Results, roadmap and convention coverage. |
+| **Term Sheet & Cash Flows** | Pick a real Treasury, build a bond with a form, or upload YAML. See the schedule, the business-day adjustments, a day-count comparison and the exact cash flows. |
+| **Pricer** | Price ↔ yield in four yield conventions, with risk measures computed analytically and checked by finite differences, and the price-yield curve. |
+| **Market Data & Curves** | FRED quotes, the par, zero and forward curves, the three interpolations against NSS, and history. A bond's spreads and key-rate durations. |
+| **Portfolio & Performance** | Price every outstanding Treasury, a random book of up to 1M bonds, or your CSV. See portfolio key rates, a live check against the exact engine, and the benchmarks. |
+| **Demand Elasticity** | Elasticity of auction demand by tenor, what moves it, an auction explorer, the market-based estimates and the caveats. |
+
+The sidebar sets the valuation date and the market data snapshot for every page.
+
+| | |
+|---|---|
+| ![Home](docs/screenshots/01_home.png) | ![Term sheet](docs/screenshots/02_term_sheet.png) |
+| ![Pricer](docs/screenshots/03_pricer.png) | ![Portfolio](docs/screenshots/05_portfolio.png) |
+| ![Demand](docs/screenshots/06_demand.png) | ![Market data](docs/screenshots/04_market_data.png) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph data [data/snapshots, SHA-256 manifest]
+        TD[TreasuryDirect auctions]
+        FRED[FRED H.15 + SOFR]
+        FD[fiscaldata auctions]
+    end
+    TS[Term sheet YAML] --> SCH[Schedule + cash flows<br/>conventions/, schedule.py, cashflows.py]
+    SCH --> REF[Exact Decimal pricer<br/>pricing/reference.py]
+    REF --> RISK[Sensitivities<br/>risk/sensitivity.py]
+    FRED --> CURVE[Bootstrap, interpolation, NSS<br/>curves/]
+    CURVE --> SPR[Curve pricing, spreads, key rates<br/>pricing/spreads.py, risk/keyrate.py]
+    REF --> SPR
+    REF -- setups --> BATCH[Batch tensors + kernels<br/>batch/]
+    CURVE --> BATCH
+    TD --> REF
+    FD --> DEM[Auction demand model<br/>demand/]
+    FRED --> DEM
+    REF --> DEM
+    REF & SPR & BATCH & DEM --> UI[CLI and Streamlit app]
+```
+
+```
+bondengine/
+  conventions/   calendars (US Government Bond, NYSE, weekends), business-day rules, 8 day counts
+  instruments/   term sheets (YAML, validation), TreasuryDirect auction records
+  schedule.py    coupon schedules: backward/forward, short/long stubs, end-of-month rule
+  cashflows.py   exact cash-flow tables
+  pricing/       reference.py (exact Decimal price <-> yield), spreads.py (curve price, Z/G/I)
+  risk/          sensitivity.py (duration, convexity, DV01, elasticity), keyrate.py
+  curves/        fred.py (snapshots), bootstrap.py, interp.py, nss.py
+  batch/         tensor.py, build.py, vectorised.py, portfolio.py
+  demand/        data.py (auction snapshot), model.py (elasticities, regressions)
+  snapshots.py   SHA-256 manifest
+  cli.py         command-line interface
+app/             Streamlit pages (they only call bondengine)
+benchmarks/      throughput benchmarks -> reports/
+tests/           unit, QuantLib cross-checks, property-based (hypothesis), golden data
+```
+
+**Design principles**
+
+- **Deterministic**:
+  - The valuation date is always an input; nothing reads the clock.
+  - Money is computed in 34-digit `Decimal` with fixed rounding.
+  - Market data comes only from dated snapshots whose hashes are checked on load.
+- **Two engines, one truth**: the exact engine is the reference, and the NumPy batch engine is
+  tested against it bond by bond.
+- **External oracle**: QuantLib cross-checks conventions, prices and curves in the tests, and is
+  never used by the engine.
+- **Real conventions**, not toy ones. Where the engine deliberately differs from QuantLib, the
+  code and tests say why.
+
+## Requirements coverage
+
+| Requirement | Code | Where to see it |
+|---|---|---|
+| Deterministic | [numeric.py](bondengine/numeric.py) (fixed `Decimal` context, exact `Fraction` year fractions), [snapshots.py](bondengine/snapshots.py) and [manifest.json](data/snapshots/manifest.json), explicit dates throughout; batch sums in a fixed order | Sidebar date and snapshot hash; `bondengine snapshots`; byte-identical CLI test |
+| High-throughput | [batch/](bondengine/batch/), [benchmarks/run.py](benchmarks/run.py) → [reports/benchmarks.md](reports/benchmarks.md) | Portfolio & Performance; `bondengine portfolio` |
+| Bond pricing | [pricing/reference.py](bondengine/pricing/reference.py), [pricing/spreads.py](bondengine/pricing/spreads.py), [batch/vectorised.py](bondengine/batch/vectorised.py) | Pricer; `bondengine price` |
+| Market data | [curves/](bondengine/curves/) (FRED Treasury CMT and SOFR; bootstrap; three interpolations; NSS) | Market Data & Curves; `bondengine curve` |
+| Complex term-sheet conventions | [instruments/termsheet.py](bondengine/instruments/termsheet.py), [conventions/](bondengine/conventions/), [schedule.py](bondengine/schedule.py) | Term Sheet & Cash Flows; [examples/](examples/) |
+| Day-count fractions | [conventions/daycount.py](bondengine/conventions/daycount.py) (8 methods, exact) | Term Sheet & Cash Flows: day-count comparison |
+| Cash-flow schedules | [schedule.py](bondengine/schedule.py), [cashflows.py](bondengine/cashflows.py) | Term Sheet & Cash Flows; `bondengine cashflows` |
+| Price elasticity (price sensitivity) | [risk/sensitivity.py](bondengine/risk/sensitivity.py) (elasticity w.r.t. 1 + y/f, which is minus the Macaulay duration in periods), [risk/keyrate.py](bondengine/risk/keyrate.py) | Pricer; Market Data & Curves |
+| Price elasticity of demand | [demand/](bondengine/demand/) | Demand Elasticity; `bondengine demand` |
+
+## How it works
+
+### Conventions and cash flows
+
+- **Calendars**: US Government Bond (SIFMA), NYSE and weekends-only. They match QuantLib on
+  every day from 1980 to 2100.
+- **Business-day rules**: Following, Modified Following, Preceding and Unadjusted.
+- **Day counts**: 30/360 Bond Basis, 30E/360, 30E/360 ISDA, ACT/360, ACT/365F, ACT/365L,
+  ACT/ACT ICMA (with stub periods split into notional periods) and ACT/ACT ISDA. Every fraction
+  is exact.
+- **Schedules**: generated backward or forward, with short or long stubs at either end,
+  explicit first and penultimate coupon dates, and the end-of-month rule.
+- **Term sheets**: YAML, validated with every problem reported at once. Supported types are
+  fixed-rate, zero-coupon, amortizing and SOFR floating-rate notes.
+
+### Exact pricing and sensitivities
+
+- **Arithmetic**: all 34-digit `Decimal`.
+- **Prices**: accrued interest (negative in an ex-coupon period), clean and dirty price from
+  yield, and yield from price. The yield solver is Newton's method kept inside a bracket.
+- **Yield conventions**:
+  - *Street*: simple interest in the final period.
+  - *Treasury*: the auction formula, 31 CFR 356.
+  - *True*: actual payment dates.
+  - *Compounded*: ICMA.
+- **Instruments**: zero-coupon bonds compound semiannually; floating-rate notes are priced by
+  discount margin.
+- **Sensitivities**: modified and Macaulay duration, convexity, DV01 and price elasticity, each
+  computed analytically and checked by finite differences.
+
+### Market data and curves
+
+- **Data**: the 11 FRED Treasury constant-maturity par yields (1 month to 30 years) and SOFR,
+  daily from 2012. A valuation date uses the latest quotes on or before it.
+- **Bootstrap**: each quote is a notional par Treasury. The zero curve reprices every quote.
+- **Interpolation**: linear zero and log-linear discount (both matching QuantLib), and monotone
+  cubic (PCHIP, solved globally by Newton's method).
+- **Nelson–Siegel–Svensson**: fitted from a fixed grid of starts, so it is deterministic.
+- **Spreads and risk**:
+  - Z-spread (matching QuantLib).
+  - G-spread over the Treasury curve.
+  - I-spread over swap rates you enter; FRED has none.
+  - Key-rate durations, from 1 bp bumps of each quote with the curve rebootstrapped.
+  - Effective duration and convexity, and a 2s10s twist.
+- **Precision**: the curve layer is float64. Its inputs are quoted to 0.01%, and its algorithms
+  have no random starts.
+
+### High-throughput batch engine
+
+- **One discount form**: every non-floating bond is a padded row of cash flows, each discounted
+  by (1 + s y)^-1 (1 + y/f)^-e. That form covers all four yield conventions, so a full
+  price-and-risk pass needs one exponential per cash flow.
+- **Building tensors**: either copied from the exact engine (anything it prices) or generated
+  directly with NumPy date arithmetic for fixed-rate bullets, millions at a time. The tests
+  check the two agree.
+- **Solvers**: yields and Z-spreads use Newton's method on every bond at once, each with its own
+  bracket.
+- **Curves**: discount factors come from a table with one entry per day.
+- **Chunking**: books are processed in chunks sorted by number of cash flows. Row sums run in a
+  fixed order, so a bond's results are bit-identical however the book is chunked or ordered.
+
+### Demand elasticity at Treasury auctions
+
+- **Data**: 1,144 completed note and bond auctions since 2012 from fiscaldata.treasury.gov.
+  Demand is net of the Federal Reserve's own rollovers (SOMA), as in Treasury's bid-to-cover.
+- **The main estimate**: half of each auction's accepted amount was bid at or below its median
+  yield, and all of it at or below its high yield. Those two points on the auction's own demand
+  schedule give its elasticity with no market proxy: ln(1/2) / (ln P(median) − ln P(high)).
+
+| Tenor | % more demand per bp of yield | Price elasticity |
+|---|---|---|
+| 2-year | 21.3 (19.7 to 23.1) | −1,093 |
+| 5-year | 14.7 (14.0 to 15.4) | −323 |
+| 10-year | 14.4 (13.6 to 15.2) | −167 |
+| 30-year | 12.7 (12.1 to 13.4) | −66 |
+| All | 15.5 (15.1 to 15.9) | −262 |
+
+- **What moves it**: demand is less sensitive to yield in volatile markets (−4.4% per bp of
+  daily volatility), for larger auctions (−2.6% per 10% larger) and at higher rates (−5.1% per
+  percentage point). It is more sensitive for reopenings (+6.5%). These come from a regression
+  with tenor and year effects and robust errors, and are associations, not causes.
+- **Against the market**: the plan's original design compares auction prices with the FRED
+  curve of the previous day.
+  - The naive regression has a positive slope: simultaneity.
+  - A supply-shift estimate is not distinguishable from zero.
+  - The app shows why: the auction-minus-market gap varies about as much as a day's yield move,
+    which swamps auction concessions of a basis point or two. A clean test needs intraday
+    when-issued yields, which are not free.
+
+## Data
+
+| Snapshot | Source | Contents |
+|---|---|---|
+| `fred_h15_2026-12-04.csv` | FRED (St. Louis Fed) | Daily Treasury CMT yields (1M to 30Y) and SOFR, 2012 to 2026 |
+| `fiscaldata_auctions_2026-12-04.json` | fiscaldata.treasury.gov | Every fixed-coupon note and bond auction since 2012 (1,144) with demand |
+| `treasurydirect_auctions_2026-12-04.json` | TreasuryDirect | The latest 250 note auctions (from July 2021) and 250 bond auctions (from October 2012), the API's per-request limit; used by the Pricer's Treasury picker |
+
+Each file's SHA-256 is in [data/snapshots/manifest.json](data/snapshots/manifest.json), and a
+file that does not match is refused. To rebuild them (FRED needs `FRED_API_KEY` in `.env`):
 
 ```powershell
 .venv\Scripts\python -m bondengine.curves.fred 2012-01-01 2026-12-04
@@ -220,12 +267,25 @@ To rebuild the market data snapshots (needs `FRED_API_KEY` in `.env`):
 .venv\Scripts\python -m bondengine.demand.data 2012-01-01 2026-12-04
 ```
 
-## Run
+## Tests and benchmarks
 
 ```powershell
 .venv\Scripts\python -m pytest
 .venv\Scripts\python -m pytest --hypothesis-profile=thorough   # 5,000 random cases per property
 $env:BONDENGINE_AGREEMENT = "10000"; .venv\Scripts\python -m pytest tests/test_batch.py   # batch vs exact on 10,000 bonds
 .venv\Scripts\python -m benchmarks.run   # writes reports/benchmarks.md (1k, 100k, 1M bonds)
-.venv\Scripts\python -m streamlit run app/Home.py
 ```
+
+## Limitations
+
+- **Batch engine scope**:
+  - The fast NumPy builder covers fixed-rate bullets on ACT/ACT ICMA. Other bonds go through
+    the exact engine's setups (about 5 ms a bond).
+  - Floating-rate notes are priced only by the exact engine.
+- **Floating-rate notes**: coupons are projected at a flat SOFR level, not from a forward curve.
+- **I-spread**: needs swap rates you enter, because FRED publishes none.
+- **Demand estimates**: the bid-schedule slope uses accepted bids only, and bidders shade their
+  bids in a uniform-price auction. The market-based estimates are limited by the free data, as
+  explained above.
+- **Benchmarks**: from a laptop, whose speed varies with temperature and power state. The
+  report gives the machine and date.

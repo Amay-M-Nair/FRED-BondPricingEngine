@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bondengine"
-version = "0.0.1"
+version = "1.0.0"
 description = "Deterministic, high-precision, high-throughput bond pricing engine with FRED market data"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -16,6 +16,9 @@ dependencies = [
     "pyyaml>=6.0",
     "python-dotenv>=1.0",
 ]
+
+[project.scripts]
+bondengine = "bondengine.cli:main"
 
 [project.optional-dependencies]
 dev = [

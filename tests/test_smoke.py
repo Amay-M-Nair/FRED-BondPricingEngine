@@ -14,7 +14,7 @@ APP = Path(__file__).resolve().parents[1] / "app"
 
 
 def test_version():
-    assert bondengine.__version__ == "0.0.1"
+    assert bondengine.__version__ == "1.0.0"
 
 
 def test_home_page_runs():
@@ -40,7 +40,7 @@ def test_home_shows_phases_done():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(APP / "Home.py")).run(timeout=30)
-    assert at.metric[0].value == "6 / 7"
+    assert at.metric[0].value == "7 / 7"
     assert at.metric[1].value == "8 / 8"
 
 

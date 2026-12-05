@@ -29,7 +29,8 @@ PHASES: tuple[Phase, ...] = (
     Phase(5, "Demand elasticity",
           "Treasury auction demand vs. price, by tenor, with confidence intervals",
           "Demand Elasticity", "done"),
-    Phase(6, "Polish", "CLI, README results, layout pass", "All pages", "planned"),
+    Phase(6, "Interface & write-up", "CLI, examples, README results, layout pass",
+          "All pages", "done"),
 )
 
 # Conventions the engine supports; True once implemented and tested against QuantLib.

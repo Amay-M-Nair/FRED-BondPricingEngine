@@ -123,17 +123,18 @@ def fmt(x: Decimal | None, digits: int = 6) -> str:
 
 
 a, fd = sens.analytic, sens.finite_difference
-r1 = st.columns(4)
+r1 = st.columns(3)
 r1[0].metric("Clean price", fmt(bp.clean))
 r1[1].metric("Dirty price", fmt(bp.dirty))
 r1[2].metric("Accrued interest", fmt(bp.accrued),
              help=f"{s.accrued_days} days" + (" · ex-coupon: negative" if s.ex_coupon else ""))
-r1[3].metric("Discount margin" if floating else "Yield", f"{bp.yield_ * 100:.6f}%")
-r2 = st.columns(4)
-r2[0].metric("Modified duration" if not floating else "Spread duration", fmt(a.modified_duration, 4))
-r2[1].metric("Macaulay duration (years)", fmt(a.macaulay_duration, 4))
+r2 = st.columns(3)
+r2[0].metric("Discount margin" if floating else "Yield", f"{bp.yield_ * 100:.6f}%")
+r2[1].metric("Modified duration" if not floating else "Spread duration", fmt(a.modified_duration, 4))
 r2[2].metric("Convexity", fmt(a.convexity, 4))
-r2[3].metric("DV01 (per 100)", fmt(a.dv01, 6))
+r3 = st.columns(3)
+r3[0].metric("Macaulay duration (years)", fmt(a.macaulay_duration, 4))
+r3[1].metric("DV01 (per 100)", fmt(a.dv01, 6))
 if s.ex_coupon:
     st.info("Settlement is in the ex-coupon period: the next coupon goes to the seller, so "
             "accrued interest is negative.")

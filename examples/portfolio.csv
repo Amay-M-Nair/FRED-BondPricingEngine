@@ -1,0 +1,9 @@
+id,coupon_pct,maturity,dated_date,frequency,end_of_month,face,clean_price,yield_pct
+91282CRX1,5.000,2036-11-15,2026-11-15,semiannual,true,25000000,98.75,
+912810UW6,5.125,2056-08-15,2026-08-15,semiannual,true,10000000,,
+UST-2Y-2028,4.625,2028-11-30,2026-11-30,semiannual,true,40000000,,
+UST-5Y-2031,4.750,2031-10-31,2026-10-31,semiannual,true,30000000,,4.92
+CORP-A-2030,5.400,2030-05-15,2025-05-15,semiannual,false,8000000,99.10,
+CORP-BBB-2034,6.250,2034-02-01,2024-02-01,semiannual,false,6000000,97.25,
+AGENCY-2029,4.500,2029-09-15,2024-09-15,semiannual,false,12000000,,
+MUNI-2045,4.000,2045-12-01,2025-12-01,semiannual,false,5000000,94.50,

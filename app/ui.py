@@ -18,8 +18,16 @@ SERIES_LIGHT = ("#257de0", "#f47230", "#00b894", "#f2a600")
 SERIES_DARK = ("#338ced", "#e76624", "#00a888", "#d28e05")
 
 
+METRIC_CSS = """<style>
+/* Metric values scale with the window, so long numbers (prices to six decimals, dates) fit
+   three to a row on a laptop screen instead of being cut off. */
+[data-testid="stMetricValue"] { font-size: clamp(1.4rem, 2.4vw, 2.25rem); }
+</style>"""
+
+
 def setup_page(title: str, icon: str = ":material/account_balance:") -> None:
     st.set_page_config(page_title=f"{title} · Bond Pricing Engine", page_icon=icon, layout="wide")
+    st.html(METRIC_CSS)
 
 
 def series_colors() -> tuple[str, ...]:

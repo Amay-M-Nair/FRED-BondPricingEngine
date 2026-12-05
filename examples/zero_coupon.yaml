@@ -1,0 +1,11 @@
+# A zero-coupon bond (Treasury STRIPS style): one payment at maturity, semiannual yields.
+id: STRIP-2041-08-15
+type: zero
+description: Principal STRIP due 15 Aug 2041
+dated_date: 2011-08-15
+maturity_date: 2041-08-15
+frequency: once
+day_count: ACT/ACT ICMA
+calendar: US Government Bond
+payment_adjustment: Following
+settlement_days: 1

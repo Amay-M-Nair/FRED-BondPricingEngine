@@ -1,0 +1,14 @@
+# The newest 10-year US Treasury note (CUSIP 91282CRX1), on Treasury conventions.
+id: 91282CRX1
+type: fixed
+description: 5% 10-Year Treasury Note due 15 Nov 2036
+coupon_rate: 5%
+dated_date: 2026-11-15
+maturity_date: 2036-11-15
+frequency: semiannual
+day_count: ACT/ACT ICMA
+calendar: US Government Bond
+accrual_adjustment: Unadjusted
+payment_adjustment: Following
+end_of_month: true
+settlement_days: 1
