@@ -17,7 +17,7 @@ Built in phases; see [docs/project_plan.md](docs/project_plan.md).
 | 2 | Exact pricing & sensitivities | Done |
 | 3 | Market data (FRED) & curves | Done |
 | 4 | High-throughput batch engine | Done |
-| 5 | Demand elasticity | Planned |
+| 5 | Demand elasticity | Done |
 | 6 | CLI, results, polish | Planned |
 
 ## Requirements coverage
@@ -35,7 +35,7 @@ phase lands; "Status" is updated with it.
 | Day-count fractions | 1 | [conventions/daycount.py](bondengine/conventions/daycount.py) (8 methods, exact fractions, checked against QuantLib) | Term Sheet & Cash Flows: Day-count comparison tab; Home: coverage table | Done |
 | Cash-flow schedules | 1 | [schedule.py](bondengine/schedule.py), [cashflows.py](bondengine/cashflows.py) (checked against QuantLib `Schedule` and `FixedRateBond`) | Term Sheet & Cash Flows: cash-flow table and chart, Schedule & adjustments tab | Done |
 | Price elasticity (price sensitivity) | 2, 3 | [risk/sensitivity.py](bondengine/risk/sensitivity.py): price elasticity w.r.t. (1+y/f) (= −Macaulay duration in periods), modified duration, convexity, DV01, analytic and finite-difference; [risk/keyrate.py](bondengine/risk/keyrate.py): key-rate durations, effective duration and convexity, twist duration | Pricer: risk measures, analytic vs finite difference, price-yield curve; Market Data & Curves: key-rate durations | Done |
-| Price elasticity of demand (market demand) | 5 | `bondengine/demand/data.py`, `demand/model.py`: Treasury auction demand vs. price | Demand Elasticity: elasticity by maturity with confidence intervals | Planned |
+| Price elasticity of demand (market demand) | 5 | [demand/data.py](bondengine/demand/data.py) (1,144 auctions from fiscaldata.treasury.gov, hashed snapshot), [demand/model.py](bondengine/demand/model.py) (bid-schedule elasticities, drivers, market-based estimates, robust OLS) | Demand Elasticity: elasticity by tenor with 95% confidence intervals, what moves it, auction explorer, market-based estimates and caveats | Done |
 
 ## Design
 
@@ -159,6 +159,45 @@ still identical run to run.
 
   The exact `Decimal` engine managed 55 prices and 11 yields a second in the same run.
 
+**Phase 5: price elasticity of demand at Treasury auctions**
+
+- **Data** ([demand/data.py](bondengine/demand/data.py)): every completed auction of a
+  fixed-coupon nominal note or bond since 2012, 1,144 in all (2- to 30-year, new issues and
+  reopenings), from fiscaldata.treasury.gov in a hash-checked snapshot. Each record has the
+  amounts offered, bid and accepted, the bidder groups, and the high, median and low yields.
+  Demand is measured net of the Federal Reserve's own rollovers (SOMA), as in Treasury's
+  bid-to-cover ratio, which the data reproduces exactly.
+- **Engine check:** the pricer reproduces the published price of all 1,144 auctions to all
+  six decimals.
+- **Bid-schedule elasticity** ([demand/model.py](bondengine/demand/model.py)), the primary
+  estimate:
+  - Half of each auction's accepted amount was bid at or below the median yield, and all of
+    it at or below the high yield. That gives two points on the auction's own demand
+    schedule, so its slope comes from published results with no market proxy.
+  - In yield terms, demand grows by about 21% per basis point for 2-year notes, falling to
+    about 12% for 30-year bonds (pooled: 15.5%).
+  - As a price elasticity (d ln Q / d ln P) that is about −1,090 for 2-year notes and −66
+    for 30-year bonds (pooled −262), each with a 95% confidence interval. The gap is mostly
+    mechanical: a basis point moves a short note's price much less.
+- **What moves it** (robust regression with tenor and year effects):
+
+  | Change | Demand's sensitivity to yield |
+  |---|---|
+  | +1 bp of daily volatility | −4.4% |
+  | 10% larger auction | −2.6% |
+  | +1 percentage point of rates | −5.1% |
+  | Reopening (vs new issue) | +6.5% |
+
+  These are associations, not causes.
+- **Against the market**, the plan's original design: auction prices relative to the FRED
+  curve of the previous day.
+  - The naive regression has a positive slope: simultaneity, because strong demand raises
+    both bids and price.
+  - The supply-shift estimate is not distinguishable from zero for most tenors.
+  - The reason is shown on the page: the auction-minus-market gap varies about as much as a
+    day's yield move (4.4 bp against 4.3 bp), which swamps true auction concessions. A clean
+    test would need intraday when-issued yields, which are not free.
+
 Tests compare the engine with QuantLib on random inputs (calendars, adjustment, day counts,
 schedules, whole fixed-rate bonds, and prices, durations and convexity), plus hand-worked
 ISDA examples and byte-identical-output checks.
@@ -178,6 +217,7 @@ To rebuild the market data snapshots (needs `FRED_API_KEY` in `.env`):
 ```powershell
 .venv\Scripts\python -m bondengine.curves.fred 2012-01-01 2026-12-04
 .venv\Scripts\python -m bondengine.instruments.treasury data\snapshots\treasurydirect_auctions_2026-12-04.json
+.venv\Scripts\python -m bondengine.demand.data 2012-01-01 2026-12-04
 ```
 
 ## Run

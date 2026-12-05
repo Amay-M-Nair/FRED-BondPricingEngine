@@ -40,7 +40,7 @@ def test_home_shows_phases_done():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(APP / "Home.py")).run(timeout=30)
-    assert at.metric[0].value == "5 / 7"
+    assert at.metric[0].value == "6 / 7"
     assert at.metric[1].value == "8 / 8"
 
 
@@ -161,3 +161,13 @@ def test_portfolio_page_upload_prompt():
     at.segmented_control(key="pf_source").set_value("Upload CSV").run()
     assert not at.exception
     assert at.info and "Upload a portfolio CSV" in at.info[0].value
+
+
+def test_demand_page_runs_and_explores_a_tenor():
+    at = _page("5_Demand_Elasticity.py").run()
+    _ok(at)
+    assert at.title[0].value == "Demand Elasticity"
+    assert at.metric[0].value == "1,144"
+    assert at.metric[1].value.endswith("%")
+    at.selectbox(key="de_tenor").set_value("2-Year").run()
+    _ok(at)

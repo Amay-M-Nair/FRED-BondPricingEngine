@@ -28,7 +28,7 @@ PHASES: tuple[Phase, ...] = (
           "Portfolio & Performance", "done"),
     Phase(5, "Demand elasticity",
           "Treasury auction demand vs. price, by tenor, with confidence intervals",
-          "Demand Elasticity", "planned"),
+          "Demand Elasticity", "done"),
     Phase(6, "Polish", "CLI, README results, layout pass", "All pages", "planned"),
 )
 

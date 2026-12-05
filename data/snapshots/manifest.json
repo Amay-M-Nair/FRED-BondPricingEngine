@@ -1,6 +1,13 @@
 {
  "note": "SHA-256 of every data snapshot; loaders refuse a file that does not match.",
  "files": {
+  "fiscaldata_auctions_2026-12-04.json": {
+   "sha256": "cd1a98fd63a353917a1c12e5cab06ff8525efe617c4e1c060961e44dd0ffda0d",
+   "bytes": 1363676,
+   "source": "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/od/auctions_query",
+   "fetched": "2026-12-05",
+   "description": "fiscaldata.treasury.gov fixed-coupon note and bond auctions with demand, 2012-01-01 to 2026-12-04 (1144 records)"
+  },
   "fred_h15_2026-12-04.csv": {
    "sha256": "d21ca99cc9dbbc5477eabb7d0687d683c6c9a3c9af4bca910f8a9d4f2b16312a",
    "bytes": 257596,
