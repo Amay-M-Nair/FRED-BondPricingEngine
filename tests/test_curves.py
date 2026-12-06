@@ -10,9 +10,10 @@ import numpy as np
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from ql_oracle import qd, ql
 from scipy.interpolate import PchipInterpolator
 
-from bondengine.curves.bootstrap import bootstrap, par_instruments
+from bondengine.curves.bootstrap import bootstrap
 from bondengine.curves.fred import (
     CMT_TENORS,
     CurveQuotes,
@@ -29,7 +30,6 @@ from bondengine.pricing.reference import PricingError, price_from_yield, settlem
 from bondengine.pricing.spreads import curve_bond, spreads, z_spread
 from bondengine.risk.keyrate import curve_risk, twist_bumps
 from bondengine.snapshots import SnapshotError, register, verify
-from ql_oracle import qd, ql
 
 SNAPSHOTS = Path(__file__).resolve().parents[1] / "data" / "snapshots"
 TREASURY = SNAPSHOTS / "treasurydirect_auctions_2026-12-04.json"
@@ -200,9 +200,9 @@ def test_linear_zero_and_log_linear_discount_match_quantlib():
     ours_ld = InterpolatedCurve(times, rates, Interpolation.LOG_LINEAR_DISCOUNT)
     dc = ql.Actual365Fixed()
     ql.Settings.instance().evaluationDate = qd(settle)
-    zero = ql.ZeroCurve([qd(settle)] + _ql_dates(settle, days), [rates[0], *rates], dc,
+    zero = ql.ZeroCurve([qd(settle), *_ql_dates(settle, days)], [rates[0], *rates], dc,
                         ql.NullCalendar(), ql.Linear(), ql.Continuous)
-    discount = ql.DiscountCurve([qd(settle)] + _ql_dates(settle, days),
+    discount = ql.DiscountCurve([qd(settle), *_ql_dates(settle, days)],
                                 [1.0, *ours_ld.discount(np.array(times))], dc)
     discount.enableExtrapolation()
     for d in range(1, 14610, 37):
@@ -283,7 +283,7 @@ def test_z_spread_matches_quantlib(coupon, years, offset, spread_bp):
 
     dc = ql.Actual365Fixed()
     ql.Settings.instance().evaluationDate = qd(settle)
-    zero = ql.ZeroCurve([qd(settle)] + _ql_dates(settle, days), [rates[0], *rates], dc,
+    zero = ql.ZeroCurve([qd(settle), *_ql_dates(settle, days)], [rates[0], *rates], dc,
                         ql.NullCalendar(), ql.Linear(), ql.Continuous)
     schedule = ql.Schedule(qd(dated), qd(maturity), ql.Period(6, ql.Months), ql.NullCalendar(),
                            ql.Unadjusted, ql.Unadjusted, ql.DateGeneration.Backward, False)
@@ -291,8 +291,8 @@ def test_z_spread_matches_quantlib(coupon, years, offset, spread_bp):
                              ql.ActualActual(ql.ActualActual.ISMA, schedule))
     assert ql.BondFunctions.accruedAmount(qbond, qd(settle)) == pytest.approx(bond.accrued,
                                                                               abs=1e-12)
-    ql_z = ql.BondFunctions.zSpread(qbond, ql.BondPrice(clean, ql.BondPrice.Clean), zero, dc, ql.Continuous, ql.NoFrequency,
-                                    qd(settle), 1e-14)
+    ql_z = ql.BondFunctions.zSpread(qbond, ql.BondPrice(clean, ql.BondPrice.Clean), zero, dc,
+                                    ql.Continuous, ql.NoFrequency, qd(settle), 1e-14)
     assert ql_z == pytest.approx(spread_bp / 1e4, abs=1e-10)
     assert z_spread(bond, curve, clean) == pytest.approx(spread_bp / 1e4, abs=1e-12)
 
@@ -301,7 +301,8 @@ def test_g_and_i_spreads(quotes):
     curve = bootstrap(quotes, Interpolation.LINEAR_ZERO).curve
     settle = date(2026, 12, 7)
     bond = curve_bond(fixed(), settle)
-    swaps = CurveQuotes(quotes.as_of, (Tenor("", "5Y", Fraction(5)), Tenor("", "10Y", Fraction(10))),
+    swaps = CurveQuotes(quotes.as_of,
+                        (Tenor("", "5Y", Fraction(5)), Tenor("", "10Y", Fraction(10))),
                         (D("0.0450"), D("0.0470")))
     s = spreads(bond, curve, quotes, 98.5, swaps)
     reference = price_from_yield(fixed(), settle, D(repr(s.yield_)))
@@ -325,7 +326,6 @@ def test_frn_is_not_curve_priced():
 
 def test_ex_coupon_flow_is_dropped_on_the_curve(quotes):
     ts = fixed(ex_coupon_days=7, maturity_date="2030-12-15", dated_date="2025-12-15")
-    curve = bootstrap(quotes, Interpolation.LINEAR_ZERO).curve
     before = curve_bond(ts, date(2026, 11, 30))  # ex-coupon from 4 December
     during = curve_bond(ts, date(2026, 12, 10))
     assert during.amounts[0] == 0 < before.amounts[0]

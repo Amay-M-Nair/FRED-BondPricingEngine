@@ -106,7 +106,7 @@ def test_curve_reprices_the_quotes(capsys):
     data = json.loads(out)
     assert code == 0 and data["quotes_date"] == "2026-12-02"
     assert data["method"] == "Linear zero" and data["max_repricing_error"] <= 1e-15
-    assert [n["tenor"] for n in data["nodes"]][0] == "1M" and len(data["nodes"]) == 11
+    assert next(n["tenor"] for n in data["nodes"]) == "1M" and len(data["nodes"]) == 11
 
 
 def test_spread_and_key_rates(capsys):
@@ -132,7 +132,7 @@ def test_portfolio_summary_and_results_file(capsys, tmp_path):
 def test_portfolio_skips_bad_rows_with_a_warning(capsys, tmp_path):
     book = tmp_path / "book.csv"
     book.write_bytes("﻿id,coupon_pct,maturity,clean_price\nA,4,2030-01-15,99\n"
-                     "B,4,2020-01-15,99\nC,4,2031-01-15,0\n".encode("utf-8"))
+                     "B,4,2020-01-15,99\nC,4,2031-01-15,0\n".encode())
     code, out, err = run(capsys, "portfolio", str(book), "--date", DATE)
     assert code == 0 and "Bonds" in out
     assert "skipped line 3 (B): matured" in err and "skipped line 4 (C)" in err

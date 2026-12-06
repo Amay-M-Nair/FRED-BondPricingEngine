@@ -47,7 +47,7 @@ def test_hundreds_of_securities_outstanding_on_any_date(universe, day, low, high
 
 def test_nothing_from_after_the_valuation_date(universe):
     day = date(2018, 6, 4)
-    for cusip, o in outstanding(universe, day).items():
+    for o in outstanding(universe, day).values():
         a = o.auction
         assert a.auction_date <= day and o.first_issue <= day
         assert a.termsheet.maturity_date > day

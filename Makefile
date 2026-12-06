@@ -2,7 +2,7 @@
 
 IMAGE := yubi-bond-engine
 
-.PHONY: run build test app local
+.PHONY: run build test lint app local
 
 run: build
 	docker run --rm $(IMAGE)
@@ -12,6 +12,9 @@ build:
 
 test: build
 	docker run --rm $(IMAGE) python -m pytest
+
+lint: build
+	docker run --rm $(IMAGE) ruff check .
 
 app: build
 	docker run --rm -p 8501:8501 $(IMAGE) python -m streamlit run src/app/Home.py --server.address 0.0.0.0

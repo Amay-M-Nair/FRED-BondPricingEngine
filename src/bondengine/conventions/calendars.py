@@ -14,6 +14,7 @@ against QuantLib from 1980 to 2100 in the tests.
 from abc import ABC, abstractmethod
 from datetime import date, timedelta
 from functools import lru_cache
+from typing import ClassVar
 
 MON, TUE, WED, THU, FRI, SAT, SUN = range(7)
 
@@ -27,9 +28,9 @@ def easter_sunday(year: int) -> date:
     g = (b - f + 1) // 3
     h = (19 * a + b - d - g + 15) % 30
     i, k = divmod(c, 4)
-    l = (32 + 2 * e + 2 * i - h - k) % 7
-    m = (a + 11 * h + 22 * l) // 451
-    month, day = divmod(h + l - 7 * m + 114, 31)
+    L = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * L) // 451
+    month, day = divmod(h + L - 7 * m + 114, 31)
     return date(year, month, day + 1)
 
 
@@ -192,7 +193,7 @@ class USGovernmentBond(Calendar):
     name = "US Government Bond"
 
 
-    _SPECIAL = {
+    _SPECIAL: ClassVar[dict[date, str]] = {
         date(2004, 6, 11): "Funeral of President Reagan",
         date(2012, 10, 30): "Hurricane Sandy",
         date(2018, 12, 5): "Funeral of President G. H. W. Bush",
@@ -233,7 +234,7 @@ class NYSE(Calendar):
 
     name = "NYSE"
 
-    _SPECIAL = {
+    _SPECIAL: ClassVar[dict[date, str]] = {
         date(1980, 11, 4): "Presidential election",
         date(1985, 9, 27): "Hurricane Gloria",
         date(1994, 4, 27): "Funeral of President Nixon",

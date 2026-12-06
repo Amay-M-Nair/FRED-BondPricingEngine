@@ -45,7 +45,7 @@ the estimates.
 """
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 import numpy as np
@@ -95,7 +95,7 @@ def build_dataset(auctions: list[Auction], market: MarketSnapshot):
         market_yield = Decimal(repr(quotes.interpolated(years)))
         ts = termsheet(a)
 
-        def dirty(y: Decimal) -> Decimal:
+        def dirty(y: Decimal, ts=ts, a=a) -> Decimal:
             return price_from_yield(ts, a.issue_date, y, YieldConvention.TREASURY).dirty
 
         at_high = price_from_yield(ts, a.issue_date, a.high_yield, YieldConvention.TREASURY)
@@ -302,9 +302,9 @@ def market_estimate(df, sample: str = ALL) -> MarketEstimate:
     data = _sample(df, sample)
     pooled = sample == ALL
     controls = _controls(data)
-    X, names = design(data, ["log_offering"] + controls, tenor_effects=pooled)
+    X, names = design(data, ["log_offering", *controls], tenor_effects=pooled)
     supply = ols(data["log_relative_price"], X, names)
-    Xn, names_n = design(data, ["log_relative_price", "log_offering"] + controls,
+    Xn, names_n = design(data, ["log_relative_price", "log_offering", *controls],
                          tenor_effects=pooled)
     naive = ols(data["log_tendered"], Xn, names_n)
     b, _, lo, hi, _ = supply.get("log_offering")

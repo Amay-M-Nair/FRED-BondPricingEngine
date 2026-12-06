@@ -19,6 +19,7 @@ Conventions (as defined in the 2006 ISDA Definitions, section 4.16, and ICMA Rul
   `icma_fraction`.
 """
 
+import itertools
 from collections.abc import Sequence
 from datetime import date
 from enum import StrEnum
@@ -141,13 +142,13 @@ def icma_fraction(start: date, end: date, notional_dates: Sequence[date],
     """
     _check_order(start, end)
     q = list(notional_dates)
-    if len(q) < 2 or any(a >= b for a, b in zip(q, q[1:])):
+    if len(q) < 2 or any(a >= b for a, b in itertools.pairwise(q)):
         raise ValueError("notional_dates must be at least two strictly increasing dates")
     if not (q[0] <= start and end <= q[-1]):
         raise ValueError(f"[{start}, {end}] is not covered by the notional dates "
                          f"[{q[0]}, {q[-1]}]")
     total = Fraction(0)
-    for q0, q1 in zip(q, q[1:]):
+    for q0, q1 in itertools.pairwise(q):
         a, b = max(start, q0), min(end, q1)
         if a < b:
             total += _icma_regular(a, b, q0, q1, frequency)
@@ -225,4 +226,4 @@ def parse_day_count(value: "str | DayCount") -> DayCount:
     return _ALIASES[key]
 
 
-__all__ = ["DayCount", "day_count_days", "year_fraction", "icma_fraction", "parse_day_count"]
+__all__ = ["DayCount", "day_count_days", "icma_fraction", "parse_day_count", "year_fraction"]

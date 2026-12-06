@@ -14,6 +14,8 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from picker import SNAPSHOTS
+from ui import load_market, market, series_colors, setup_page, sidebar
 
 from bondengine.batch.build import FixedRateBook, random_book
 from bondengine.batch.portfolio import (
@@ -32,8 +34,6 @@ from bondengine.curves.interp import Interpolation
 from bondengine.instruments.universe import load_universe
 from bondengine.pricing.reference import PricingError, price_from_yield
 from bondengine.risk.sensitivity import sensitivities
-from picker import SNAPSHOTS
-from ui import load_market, market, series_colors, setup_page, sidebar
 
 REPORT = Path(__file__).resolve().parents[3] / "reports" / "benchmarks.json"
 SOURCES = ["Treasuries outstanding", "Random book", "Upload CSV"]

@@ -1,7 +1,6 @@
 """Phase 5: Treasury auction demand data and the demand-elasticity model."""
 
 from datetime import date
-from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -108,7 +107,7 @@ def test_ols_matches_closed_form_and_hc1():
     hc1 = bread @ (X.T * e ** 2) @ X @ bread * n / (n - 2)
     np.testing.assert_allclose(r.coef, beta, rtol=1e-12)
     np.testing.assert_allclose(r.se, np.sqrt(np.diag(hc1)), rtol=1e-10)
-    c, se, lo, hi, p = r.get("x")
+    _, _, lo, hi, p = r.get("x")
     assert lo < -2.0 < hi and p < 1e-10
 
 
@@ -161,7 +160,7 @@ def test_price_elasticity_falls_with_maturity(results):
 
 
 def test_demand_is_less_sensitive_when_markets_are_volatile(results):
-    c, _, lo, hi, p = results.drivers.get("volatility_bp")
+    _, _, _, hi, p = results.drivers.get("volatility_bp")
     assert hi < 0 and p < 0.001
 
 

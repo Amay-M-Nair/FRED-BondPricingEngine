@@ -37,6 +37,7 @@ python -m bondengine demo --bonds 1000000 --seed 7`. The report goes to `out/dem
 | Also in the container | Command |
 |---|---|
 | Full test suite (317 tests, about 3–4 minutes) | `docker run --rm yubi-bond-engine python -m pytest` |
+| Linter ([Ruff](https://docs.astral.sh/ruff/), rules in `pyproject.toml`) | `docker run --rm yubi-bond-engine ruff check .` |
 | Command line | `docker run --rm yubi-bond-engine python -m bondengine --help` |
 | The app, on http://localhost:8501 | `docker run --rm -p 8501:8501 yubi-bond-engine python -m streamlit run src/app/Home.py --server.address 0.0.0.0` |
 
@@ -128,7 +129,7 @@ bond, plus a portfolio CSV.
 
 | Page | What you can do |
 |---|---|
-| **Home** | Results, roadmap and convention coverage. |
+| **Home** | What the engine does, and a card for each page with what to try first. |
 | **Term Sheet & Cash Flows** | Pick a real Treasury, build a bond with a form, or upload YAML. See the schedule, the business-day adjustments, a day-count comparison and the exact cash flows. |
 | **Pricer** | Price ↔ yield in four yield conventions, with risk measures computed analytically and checked by finite differences, and the price-yield curve. |
 | **Market Data & Curves** | FRED quotes, the par, zero and forward curves, the three interpolations against NSS, and history. A bond's spreads and key-rate durations. |
@@ -331,13 +332,14 @@ file that does not match is refused. To rebuild them (FRED needs `FRED_API_KEY` 
 .venv\Scripts\python -m bondengine.instruments.treasury data\snapshots\treasurydirect_auctions_2026-12-04.json
 .venv\Scripts\python -m bondengine.demand.data 2012-01-01 2026-12-04
 .venv\Scripts\python -m bondengine.instruments.universe
-.venv\Scripts\python -m benchmarks.results   # the Home page's results, from the snapshots
+.venv\Scripts\python -m benchmarks.results   # headline results (reports/results.json), from the snapshots
 ```
 
 ## Tests and benchmarks
 
 ```powershell
 .venv\Scripts\python -m pytest
+.venv\Scripts\ruff check .   # linter: pyflakes, pycodestyle, bugbear, import order and more
 .venv\Scripts\python -m pytest --hypothesis-profile=thorough   # 5,000 random cases per property
 $env:BONDENGINE_AGREEMENT = "10000"; .venv\Scripts\python -m pytest tests/test_batch.py   # batch vs exact on 10,000 bonds
 .venv\Scripts\python -m benchmarks.run   # writes reports/benchmarks.md (1k, 100k, 1M bonds)

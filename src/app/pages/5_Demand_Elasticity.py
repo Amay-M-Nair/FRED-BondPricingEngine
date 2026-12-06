@@ -10,10 +10,10 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from ui import load_market, market, series_colors, setup_page, sidebar
 
 from bondengine.demand.data import TENORS, load_auctions, snapshot_paths
 from bondengine.demand.model import ALL, Results, build_dataset, estimate_all
-from ui import load_market, market, series_colors, setup_page, sidebar
 
 MIN_AUCTIONS = 60  # fewer cannot support the regressions (tenor and year effects)
 
@@ -182,7 +182,8 @@ with tab_explore:
                    if tenor == "20-Year" else ".") + " Pick a later valuation date.")
     else:
         for column, title, y_title, fmt in (
-                ("semi_elasticity_pct_per_bp", "Demand per basis point of yield, auction by auction",
+                ("semi_elasticity_pct_per_bp",
+                 "Demand per basis point of yield, auction by auction",
                  "% per bp", ".1f"),
                 ("bid_to_cover", "Bid-to-cover ratio (public bids)", "Ratio", ".2f")):
             fig = go.Figure(go.Scatter(

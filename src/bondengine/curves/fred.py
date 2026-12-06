@@ -58,7 +58,7 @@ CMT_TENORS: tuple[Tenor, ...] = (
     Tenor("DGS30", "30Y", Fraction(30)),
 )
 SOFR = "SOFR"
-SERIES: tuple[str, ...] = tuple(t.series for t in CMT_TENORS) + (SOFR,)
+SERIES: tuple[str, ...] = (*(t.series for t in CMT_TENORS), SOFR)
 TENOR_BY_SERIES = {t.series: t for t in CMT_TENORS}
 
 
@@ -275,9 +275,9 @@ def build_snapshot(path: str | Path, start: date, end: date, fetched: date, *,
                 by_date.setdefault(day, {})[series] = value
     out = io.StringIO(newline="")
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(("date",) + SERIES)
+    writer.writerow(("date", *SERIES))
     for day in sorted(by_date):
-        writer.writerow((day,) + tuple(by_date[day].get(s, "") for s in SERIES))
+        writer.writerow((day, *(by_date[day].get(s, "") for s in SERIES)))
     path = Path(path)
     path.write_bytes(out.getvalue().encode("utf-8"))
     register(path, f"{API}/series/observations ({', '.join(SERIES)})", fetched,

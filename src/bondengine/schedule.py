@@ -197,10 +197,7 @@ def generate_schedule(
 
     months = frequency.months
     backward = stub.backward
-    if backward:
-        anchor = next_to_last_date or maturity
-    else:
-        anchor = first_date or effective
+    anchor = (next_to_last_date or maturity) if backward else (first_date or effective)
     eom = end_of_month and is_end_of_month(anchor)
 
     def roll(n: int, base: date = anchor) -> date:

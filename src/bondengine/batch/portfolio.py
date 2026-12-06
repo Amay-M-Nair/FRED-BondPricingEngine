@@ -11,9 +11,9 @@ neither is given) the curve: its price on the bootstrapped Treasury curve with n
 
 import csv
 import io
+from collections.abc import Iterator
 from dataclasses import dataclass, fields
 from datetime import date
-from typing import Iterator
 
 import numpy as np
 
@@ -277,7 +277,8 @@ def parse_portfolio_csv(text: str, settlement: date | None = None) -> PortfolioF
         try:
             if bond in seen:
                 raise ValueError(f"id repeats line {seen[bond]}")
-            coupon = _number(row["coupon_pct"], "coupon_pct", *COUPON_RANGE, decimal_comma=comma) / 100
+            coupon = _number(row["coupon_pct"], "coupon_pct", *COUPON_RANGE,
+                             decimal_comma=comma) / 100
             maturity = _day(row["maturity"], "maturity")
             dated = _day(row["dated_date"], "dated_date") if row.get("dated_date") else None
             if dated is not None and dated >= maturity:

@@ -6,11 +6,17 @@ from fractions import Fraction
 import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
-
-from bondengine.conventions import DayCount, Frequency, day_count_days, parse_day_count
-from bondengine.conventions import icma_fraction, year_fraction
-from bondengine.conventions.dates import add_months
 from ql_oracle import SIMPLE_DAY_COUNTS, qd, ql
+
+from bondengine.conventions import (
+    DayCount,
+    Frequency,
+    day_count_days,
+    icma_fraction,
+    parse_day_count,
+    year_fraction,
+)
+from bondengine.conventions.dates import add_months
 
 D = date
 BB, E, EI = DayCount.THIRTY_360_BOND_BASIS, DayCount.THIRTY_E_360, DayCount.THIRTY_E_360_ISDA

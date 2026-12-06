@@ -200,10 +200,7 @@ def cmd_price(args) -> str:
     else:
         convention = args.convention
     s = setup(ts, settle, convention, index_rate=index)
-    if args.price is not None:
-        y = solve_yield(s, s.accrued + args.price)
-    else:
-        y = args.yield_
+    y = args.yield_ if args.price is None else solve_yield(s, s.accrued + args.price)
     bp = price(s, y)
     a = sensitivities(bp).analytic
     out = {
@@ -507,8 +504,8 @@ def cmd_demo(args) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    from .pricing.reference import YieldConvention
     from .curves.interp import Interpolation
+    from .pricing.reference import YieldConvention
 
     parser = argparse.ArgumentParser(
         prog="bondengine", description="Deterministic, high-precision bond pricing engine.")
@@ -547,11 +544,11 @@ def build_parser() -> argparse.ArgumentParser:
     market(p)
     p.set_defaults(run=cmd_price)
 
-    p = add("cashflows", "The cash-flow schedule of a term sheet.", FORMATS + ("csv",))
+    p = add("cashflows", "The cash-flow schedule of a term sheet.", (*FORMATS, "csv"))
     p.add_argument("termsheet", help="YAML term sheet")
     p.set_defaults(run=cmd_cashflows)
 
-    p = add("curve", "Bootstrapped Treasury curve and NSS fit from FRED.", FORMATS + ("csv",))
+    p = add("curve", "Bootstrapped Treasury curve and NSS fit from FRED.", (*FORMATS, "csv"))
     p.add_argument("--date", type=_date, required=True, help="valuation date, YYYY-MM-DD")
     method(p)
     market(p)

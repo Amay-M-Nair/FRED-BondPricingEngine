@@ -12,8 +12,8 @@ Treasury yields, t/f for a bond in its final period, otherwise 0), so it is stor
 and the simple factor comes outside the sum: the kernels need one exponential per cash flow.
 
 A row holds one bond's remaining flows, left-aligned; the rest of the row is padding with zero
-amount (it contributes exactly nothing). Arrays are column-major (Fortran order). Amounts are per 100 of outstanding principal, like
-the reference prices.
+amount (it contributes exactly nothing). Arrays are column-major (Fortran order). Amounts are
+per 100 of outstanding principal, like the reference prices.
 
 Tensors come from two places: `from_setups`, which copies the reference engine's exact setups
 (any convention the reference supports, for fixed-rate, zero-coupon and amortizing bonds), and

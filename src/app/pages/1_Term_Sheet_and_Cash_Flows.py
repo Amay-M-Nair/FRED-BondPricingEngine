@@ -10,12 +10,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from picker import choose_bond
+from ui import setup_page, sidebar
 
 from bondengine.cashflows import accrual_fraction, build_cashflows
 from bondengine.conventions import DayCount, Frequency, day_count_days, get_calendar
 from bondengine.instruments import InstrumentType
-from picker import choose_bond
-from ui import setup_page, sidebar
 
 setup_page("Term Sheet & Cash Flows", icon=":material/receipt_long:")
 valuation_date = sidebar()

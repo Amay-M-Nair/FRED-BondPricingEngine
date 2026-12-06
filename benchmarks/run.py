@@ -66,9 +66,9 @@ LABELS = {
 }
 
 
-def _timed(fn):
+def _timed(fn, *args):
     start = time.perf_counter()
-    out = fn()
+    out = fn(*args)
     return out, time.perf_counter() - start
 
 
@@ -87,18 +87,18 @@ def run_once(n: int, curve) -> dict:
         cells += T.amounts.size
         y = rng.uniform(0.0, 0.08, len(T))
         chunk_time = 0.0
-        r, dt = _timed(lambda: V.dirty_price(T, y))
+        r, dt = _timed(V.dirty_price, T, y)
         seconds["price"] += dt
-        r, dt = _timed(lambda: V.risk(T, y))
+        r, dt = _timed(V.risk, T, y)
         seconds["risk"] += dt
         chunk_time += dt
-        _, dt = _timed(lambda: V.solve_yield(T, r.clean))
+        _, dt = _timed(V.solve_yield, T, r.clean)
         seconds["yield"] += dt
         chunk_time += dt
-        _, dt = _timed(lambda: V.dirty_on_curve(T, curve))
+        _, dt = _timed(V.dirty_on_curve, T, curve)
         seconds["curve"] += dt
         chunk_time += dt
-        _, dt = _timed(lambda: V.z_spread(T, curve, r.clean))
+        _, dt = _timed(V.z_spread, T, curve, r.clean)
         seconds["z-spread"] += dt
         chunk_time += dt
         per_chunk.append(chunk_time / len(T) * 1e6)

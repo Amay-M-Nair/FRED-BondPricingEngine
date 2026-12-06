@@ -10,6 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from picker import choose_bond
+from ui import market, pricing_error, setup_page, sidebar
 
 from bondengine.curves.fred import MarketDataError
 from bondengine.instruments import InstrumentType
@@ -18,13 +20,11 @@ from bondengine.pricing.reference import (
     PricingError,
     YieldConvention,
     price,
-    setup,
     settlement_date,
+    setup,
     solve_yield,
 )
 from bondengine.risk.sensitivity import sensitivities
-from picker import choose_bond
-from ui import market, pricing_error, setup_page, sidebar
 
 YIELD_RANGE = (-10.0, 100.0)  # % a year: outside it the input is almost surely a typo
 PRICE_RANGE = (1.0, 500.0)  # clean, per 100
@@ -152,7 +152,8 @@ r1[2].metric("Accrued interest", fmt(bp.accrued),
              help=f"{s.accrued_days} days" + (" · ex-coupon: negative" if s.ex_coupon else ""))
 r2 = st.columns(3)
 r2[0].metric("Discount margin" if floating else "Yield", f"{bp.yield_ * 100:.6f}%")
-r2[1].metric("Modified duration" if not floating else "Spread duration", fmt(a.modified_duration, 4))
+r2[1].metric("Spread duration" if floating else "Modified duration",
+             fmt(a.modified_duration, 4))
 r2[2].metric("Convexity", fmt(a.convexity, 4))
 r3 = st.columns(3)
 r3[0].metric("Macaulay duration (years)", fmt(a.macaulay_duration, 4))
@@ -162,7 +163,8 @@ if s.ex_coupon:
             "accrued interest is negative.")
 if not floating:
     st.markdown(
-        f"**Price elasticity** with respect to (1 + y/{s.frequency}): **{fmt(a.price_elasticity, 4)}**"
+        f"**Price elasticity** with respect to (1 + y/{s.frequency}): "
+        f"**{fmt(a.price_elasticity, 4)}**"
         f": a 1% rise in (1 + y/{s.frequency}) changes the price by about "
         f"{fmt(a.price_elasticity, 2)}%. Under compounding this is minus the Macaulay duration "
         f"in coupon periods ({fmt(a.macaulay_duration * s.frequency, 4)})."

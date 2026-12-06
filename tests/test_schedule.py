@@ -1,16 +1,17 @@
 """Coupon schedules: randomised comparison with QuantLib's Schedule, plus structural properties."""
 
+import itertools
 from datetime import date, timedelta
 
 import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
+from ql_oracle import CALENDARS as QL_CALENDARS
+from ql_oracle import CONVENTIONS, pd, qd, ql
 
 from bondengine.conventions import CALENDARS, BusinessDayConvention, Frequency, get_calendar
 from bondengine.conventions.dates import add_months, end_of_month, is_end_of_month
 from bondengine.schedule import StubType, generate_schedule, parse_stub
-from ql_oracle import CALENDARS as QL_CALENDARS
-from ql_oracle import CONVENTIONS, pd, qd, ql
 
 GOV = get_calendar("US Government Bond")
 U = BusinessDayConvention.UNADJUSTED
@@ -103,7 +104,7 @@ def test_structure(inputs):
     stub, f = inputs["stub"], inputs["frequency"]
     u = s.unadjusted
     assert u[0] == inputs["effective"] and u[-1] == inputs["maturity"]
-    assert all(a < b for a, b in zip(u, u[1:]))
+    assert all(a < b for a, b in itertools.pairwise(u))
     assert len(s.is_regular) == len(u) - 1
     for p in s.periods:
         if p.regular:
@@ -143,7 +144,7 @@ def test_notional_dates_cover_each_period(inputs):
     for p in s.periods:
         q = s.notional_dates(p.index)
         assert q[0] <= p.start and p.end <= q[-1]
-        assert all(a < b for a, b in zip(q, q[1:]))
+        assert all(a < b for a, b in itertools.pairwise(q))
         if p.regular:
             assert q == (p.start, p.end)
 

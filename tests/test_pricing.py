@@ -1,5 +1,6 @@
 """Reference pricer: real Treasury auctions, QuantLib, hand-worked cases and properties."""
 
+import itertools
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
@@ -8,6 +9,7 @@ from pathlib import Path
 import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
+from ql_oracle import qd, ql
 
 from bondengine.cashflows import build_cashflows
 from bondengine.conventions import BusinessDayConvention, DayCount, Frequency
@@ -24,7 +26,6 @@ from bondengine.pricing.reference import (
 )
 from bondengine.risk.sensitivity import sensitivities
 from bondengine.schedule import StubType
-from ql_oracle import qd, ql
 
 SNAPSHOT = (Path(__file__).resolve().parents[1] / "data" / "snapshots"
             / "treasurydirect_auctions_2026-12-04.json")
@@ -243,7 +244,7 @@ def fixed_bonds(draw, day_counts=(DayCount.ACT_ACT_ICMA, DayCount.THIRTY_360_BON
     )
     table = build_cashflows(ts)
     u = table.schedule.unadjusted
-    assume(all((b - a).days >= 7 for a, b in zip(u, u[1:])))
+    assume(all((b - a).days >= 7 for a, b in itertools.pairwise(u)))
     days = (maturity - effective).days
     settle = effective + timedelta(days=draw(st.integers(0, days - 1)))
     y = D(draw(st.integers(-100, 1500))) / 10000

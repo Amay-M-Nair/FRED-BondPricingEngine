@@ -5,10 +5,9 @@ from pathlib import Path
 
 import pytest
 
+import bondengine
 from bondengine.instruments import InstrumentType
 from bondengine.pricing.reference import YieldConvention
-
-import bondengine
 
 APP = Path(__file__).resolve().parents[1] / "src" / "app"
 
@@ -36,12 +35,15 @@ def _ok(at):
     assert not at.error, [e.value for e in at.error]
 
 
-def test_home_shows_phases_done():
+def test_home_links_to_every_page():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(APP / "Home.py")).run(timeout=30)
-    assert at.metric[0].value == "7 / 7"
-    assert at.metric[1].value == "8 / 8"
+    _ok(at)
+    links = {link.proto.page for link in at.get("page_link")}
+    pages = {p.stem.split("_", 1)[1] for p in (APP / "pages").glob("*.py")}  # URL names
+    assert links == pages  # one card per page, and no link to a page that does not exist
+    assert not at.metric  # an introduction, not a progress report
 
 
 def test_term_sheet_page_defaults_to_a_real_treasury():

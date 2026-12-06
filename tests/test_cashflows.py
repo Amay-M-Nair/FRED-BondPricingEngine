@@ -1,5 +1,6 @@
 """Cash-flow tables: worked examples, QuantLib bond cross-checks and determinism."""
 
+import itertools
 from datetime import date, timedelta
 from decimal import Decimal
 from fractions import Fraction
@@ -7,14 +8,14 @@ from fractions import Fraction
 import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
+from ql_oracle import CALENDARS as QL_CALENDARS
+from ql_oracle import CONVENTIONS, pd, qd, ql
 
 from bondengine.cashflows import accrual_fraction, build_cashflows
 from bondengine.conventions import CALENDARS, BusinessDayConvention, DayCount, Frequency
 from bondengine.conventions.dates import add_months
 from bondengine.instruments import Amortization, InstrumentType, TermSheet, termsheet_from_dict
 from bondengine.schedule import StubType
-from ql_oracle import CALENDARS as QL_CALENDARS
-from ql_oracle import CONVENTIONS, pd, qd, ql
 
 # Test inputs: one bond per convention being exercised. They are not real securities.
 CASES = {
@@ -197,7 +198,7 @@ def fixed_bonds(draw):
 def test_fixed_bonds_match_quantlib(ts):
     table = build_cashflows(ts)
     u = table.schedule.unadjusted
-    assume(all((b - a).days >= 7 for a, b in zip(u, u[1:])))
+    assume(all((b - a).days >= 7 for a, b in itertools.pairwise(u)))
     # Single-period bonds: QuantLib always rolls the ICMA notional period back from maturity,
     # even for forward generation (where we roll forward from the dated date); and a long stub
     # covering the whole bond cannot be expressed with QuantLib's first/penultimate dates.

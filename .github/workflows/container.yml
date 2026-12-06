@@ -1,5 +1,6 @@
 # Checks the submission's one-command run on a clean Linux machine: builds the pinned
-# container, runs the end-to-end demo (timed against the 3-minute budget), then the test suite.
+# container, runs the end-to-end demo (timed against the 3-minute budget), the linter, then
+# the test suite.
 name: container
 
 on:
@@ -20,6 +21,9 @@ jobs:
           elapsed=$(( $(date +%s) - start ))
           echo "One-command run took ${elapsed} s"
           test "$elapsed" -lt 180
+
+      - name: Lint (Ruff, pinned in requirements.lock)
+        run: docker run --rm yubi-bond-engine ruff check .
 
       - name: Test suite in the container
         run: docker run --rm yubi-bond-engine python -m pytest -q

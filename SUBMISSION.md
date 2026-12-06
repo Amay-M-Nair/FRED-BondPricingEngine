@@ -30,6 +30,7 @@ A CLI (`bondengine price|curve|spread|portfolio|demand|demo`, JSON output) and a
 - **Batch:** padded cash-flow tensors in 5,000-bond chunks sorted by flow count, and vectorised Newton. Fixed-order sums make results independent of chunking.
 - **Demand:** bid-schedule elasticity −ln2 / ln(P_median/P_high), and an OLS of its drivers with HC1 errors.
 - **Data:** dated snapshots, SHA-256 checked on load; nothing reads the clock or network.
+- **Quality:** CI runs the container demo, Ruff lint and tests.
 
 ## 5. Invariants, Concurrency & Edge Conditions
 

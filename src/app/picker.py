@@ -1,7 +1,8 @@
 """Choosing the bond to work on, shared by every page.
 
 Three sources: a real US Treasury note or bond (from the auction snapshots, as known on the
-valuation date), the form builder, or an uploaded YAML term sheet. The choice is remembered when you switch pages.
+valuation date), the form builder, or an uploaded YAML term sheet. The choice is remembered
+when you switch pages.
 """
 
 from dataclasses import dataclass
@@ -13,8 +14,13 @@ import streamlit as st
 from bondengine.batch.portfolio import decode_text
 from bondengine.cashflows import build_cashflows
 from bondengine.conventions import CALENDARS, BusinessDayConvention, DayCount, Frequency
-from bondengine.instruments import InstrumentType, TermSheet, TermSheetError, parse_termsheet
-from bondengine.instruments import termsheet_from_dict
+from bondengine.instruments import (
+    InstrumentType,
+    TermSheet,
+    TermSheetError,
+    parse_termsheet,
+    termsheet_from_dict,
+)
 from bondengine.instruments.treasury import TreasuryAuction
 from bondengine.instruments.universe import Outstanding, load_universe, outstanding
 from bondengine.schedule import StubType

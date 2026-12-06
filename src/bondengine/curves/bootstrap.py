@@ -107,7 +107,7 @@ def _node_by_node(quotes: CurveQuotes, instruments: list[ParInstrument],
     times = tuple(quotes.times)
     rates = [FREQUENCY * float(np.log1p(y / FREQUENCY)) for y in quotes.rates]
     for k, instrument in enumerate(instruments):
-        def error(r: float) -> float:
+        def error(r: float, k: int = k, instrument: ParInstrument = instrument) -> float:
             trial = rates.copy()
             trial[k] = r
             return instrument.price(InterpolatedCurve(times, tuple(trial), method)) - 1.0

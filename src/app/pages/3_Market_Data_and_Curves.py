@@ -12,17 +12,17 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from picker import choose_bond
+from ui import load_market, market, pricing_error, series_colors, setup_page, sidebar
 
 from bondengine.curves.bootstrap import BootstrapResult, bootstrap
-from bondengine.curves.fred import CurveQuotes, MarketDataError, SOFR, Tenor
+from bondengine.curves.fred import SOFR, CurveQuotes, MarketDataError, Tenor
 from bondengine.curves.interp import Interpolation
 from bondengine.curves.nss import NSSFit, ParYields, fit_nss
 from bondengine.instruments import InstrumentType, TermSheet
 from bondengine.pricing.reference import PricingError, settlement_date
 from bondengine.pricing.spreads import curve_bond, spreads
 from bondengine.risk.keyrate import curve_risk
-from picker import choose_bond
-from ui import load_market, market, pricing_error, series_colors, setup_page, sidebar
 
 setup_page("Market Data & Curves", icon=":material/show_chart:")
 valuation_date = sidebar()
@@ -264,7 +264,8 @@ with tab_bond:
         if len(filled) >= 2:
             years = {label: Fraction(int(label[:-1])) for label in swap_tenors}
             swaps = CurveQuotes(quotes.as_of,
-                                tuple(Tenor("", r.Tenor, years[r.Tenor]) for r in filled.itertuples()),
+                                tuple(Tenor("", r.Tenor, years[r.Tenor])
+                                      for r in filled.itertuples()),
                                 tuple(Decimal(str(v)) / 100 for v in filled["Swap rate (%)"]))
         st.caption("Enter at least two rates; they are interpolated linearly at the bond's "
                    "maturity.")

@@ -1,7 +1,7 @@
-"""The headline results shown on the app's Home page: `python -m benchmarks.results`.
+"""Headline results: auction prices reproduced and demand elasticity.
 
 Recomputes them from the data snapshots and writes reports/results.json, recording each
-snapshot's SHA-256 so the app can tell when the data has changed since the report was made.
+snapshot's SHA-256 so a stale report can be detected. Run: `python -m benchmarks.results`.
 
 - auctions: how many auctions' published prices the exact engine reproduces to six decimals
 - demand: the pooled and per-tenor bid-schedule semi-elasticities (% demand per bp)

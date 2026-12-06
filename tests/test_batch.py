@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from test_pricing import fixed_bonds
 
 from bondengine.batch import vectorised as V
 from bondengine.batch.build import add_months, build_tensor, random_book, remaining_coupons
@@ -32,12 +33,16 @@ from bondengine.curves.fred import MarketSnapshot, latest_snapshot
 from bondengine.curves.interp import Interpolation
 from bondengine.instruments import termsheet_from_dict
 from bondengine.instruments.treasury import load_snapshot
-from bondengine.pricing.reference import PricingError, YieldConvention, price, setup
-from bondengine.pricing.reference import yield_from_price
+from bondengine.pricing.reference import (
+    PricingError,
+    YieldConvention,
+    price,
+    setup,
+    yield_from_price,
+)
 from bondengine.pricing.spreads import curve_bond, z_spread
 from bondengine.risk.keyrate import curve_risk
 from bondengine.risk.sensitivity import sensitivities
-from test_pricing import fixed_bonds
 
 SNAPSHOTS = Path(__file__).resolve().parents[1] / "data" / "snapshots"
 TREASURY = SNAPSHOTS / "treasurydirect_auctions_2026-12-04.json"
