@@ -1,6 +1,6 @@
 **Submission Header:** Problem 1 – High-Precision Bond Pricing Engine
-**Candidate Name:** [Full Name]
-**Institution & Roll Identifier:** [College Name | Roll Number]
+**Candidate Name:** Amay M Nair
+**Institution & Roll Identifier:** Vellore Institute of Technology, AP | 23BCE8060
 **GitHub Repository Link:** https://github.com/Amay-M-Nair/FRED-BondPricingEngine
 **Target Commit Hash:** [frozen SHA]
 
